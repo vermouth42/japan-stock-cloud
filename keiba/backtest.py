@@ -19,7 +19,7 @@ from .model import TwoStageModel, trainable, winner_target, log_loss_winner
 def walk_forward(df: pd.DataFrame, features: list[str], test_months: int = 6,
                  calib_months: int = 6, min_train_months: int = 18,
                  base_strategy: Strategy | None = None, l2: float = 5.0,
-                 verbose: bool = True, make_model=None):
+                 verbose: bool = True, make_model=None, test_start=None):
     base_strategy = base_strategy or Strategy()
     start = df["date"].min().normalize()
     end = df["date"].max()
@@ -27,6 +27,8 @@ def walk_forward(df: pd.DataFrame, features: list[str], test_months: int = 6,
     # オッズのある期間が calib_months 分たまってから賭け始める (それ以前は成績集計と Stage1 学習のみ)
     odds_start = df.loc[df["odds_win"].notna() & df["finish_pos"].notna(), "date"].min().normalize()
     t = max(t, odds_start + pd.DateOffset(months=calib_months))
+    if test_start is not None:
+        t = max(t, pd.Timestamp(test_start))
     preds, periods, bets_all = [], [], []
     model = None
     while t <= end:

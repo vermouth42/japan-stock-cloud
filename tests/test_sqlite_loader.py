@@ -220,3 +220,13 @@ def test_mask_partial_pedigree():
     assert m.loc[m["date"] < "2023-01-01", ["sire_id", "damsire_id"]].isna().all().all()
     assert m.loc[m["date"] >= "2023-01-01", "sire_id"].notna().all()
     assert mask_partial_pedigree(d, "none")["sire_id"].notna().sum() == d["sire_id"].notna().sum()
+
+
+def test_train_eval(db):
+    from keiba.train_study import run as train_run
+    from keiba.sqlite_loader import load_payouts
+    path, _ = db
+    text = train_run(load_db(path, since="2000-01-01", pedigree_since="none"), load_payouts(path),
+                     log=lambda s: None)
+    for key in ("[T1]", "[T2]", "[T3]", "[T4]", "M1 市場+調教評価", "M2 D+調教評価", "8 通りの買い方"):
+        assert key in text, key

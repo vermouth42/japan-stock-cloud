@@ -12,6 +12,7 @@ keiba_app の SQLite を直接使う場合 (keiba.db のあるフォルダで実
   python -m keiba validate --db keiba.db       候補ルール (指数1位の期待値が高いレースだけ買う) の詳細検証
   python -m keiba predict  --db keiba.db --model gbm-mkt     非線形+市場モデルで出馬表を予測
   python -m keiba diagnose --db keiba.db       高期待値レースが特定の年に偏る原因の切り分け
+  python -m keiba train-eval --db keiba.db     調教評価のある期間 (2025〜) の的中率・回収率
 """
 from __future__ import annotations
 
@@ -148,6 +149,9 @@ def main():
     g = sub.add_parser("diagnose"); g.add_argument("--db", default="keiba.db")
     g.add_argument("--since", default="2015-01-01"); g.add_argument("--ev-min", type=float, default=1.1)
     g.add_argument("--out", default="diagnose_report.txt")
+    te = sub.add_parser("train-eval"); te.add_argument("--db", default="keiba.db")
+    te.add_argument("--since", default="2015-01-01"); te.add_argument("--test-start")
+    te.add_argument("--out", default="train_eval_report.txt")
     p.add_argument("--model", default="linear", choices=["linear", "gbm", "gbm-mkt", "mkt-only"])
     for x in (b, p):
         x.add_argument("--data"); x.add_argument("--db")
@@ -164,6 +168,22 @@ def main():
         cmd_demo(a)
     elif a.cmd == "backtest":
         cmd_backtest(_load(a), a)
+    elif a.cmd == "train-eval":
+        import os
+        from .train_study import run as train_run
+        from .sqlite_loader import load_db, load_payouts
+        print("読み込み中...")
+        raw = load_db(a.db, since=a.since)
+        _ped_msg(raw)
+        try:
+            pay = load_payouts(a.db)
+        except Exception as ex:
+            print("払戻テーブルを読めませんでした:", ex)
+            pay = None
+        text = train_run(raw, pay, test_start=a.test_start)
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"\nレポート -> {os.path.abspath(a.out)}")
     elif a.cmd == "diagnose":
         import os
         from .explore import diagnose
