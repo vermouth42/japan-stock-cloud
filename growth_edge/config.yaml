@@ -1,0 +1,70 @@
+# GROWTH EDGE Ver.8.0 設定ファイル
+# 本ファイルの数値は指示書(2026年開発指示書)の「暫定条件」をそのまま転記したものであり、
+# 最適化・チューニングの結果ではない。変更する場合はDECISION_LOG.mdに理由を記録すること。
+
+universe:
+  market: "東証グロース"
+  market_cap_min_jpy: 5_000_000_000      # 50億円
+  market_cap_max_jpy: 30_000_000_000     # 300億円
+  max_symbols: 100
+  focus_symbols: 20                      # 重点監視
+  candidate_symbols: 5                   # 実戦候補上位
+
+capital:
+  initial_jpy: 1_000_000
+  target_jpy: 10_000_000
+  risk_per_trade_pct: 2.0
+  min_risk_reward: 2.0
+  target_risk_reward: 3.0
+  holding_period_min_hours: 1
+  holding_period_max_sessions: 5
+  lot_size: 100
+  daily_loss_stop_pct: 4.0
+  weekly_loss_stop_pct: 6.0
+  max_concurrent_positions: 2
+  max_total_planned_risk_pct: 4.0
+  max_drawdown_stop_pct: 10.0
+  allow_margin: true
+  forbid_averaging_down: true
+  forbid_post_entry_stop_widening: true
+
+scoring:
+  total_points: 100
+  supply_demand_points: 40
+  fundamentals_news_points: 30
+  technical_points: 30
+  ranks:
+    "S+": [95, 100]
+    "S": [90, 94]
+    "A+": [85, 89]
+    "A": [80, 84]
+    "B": [65, 79]
+    "C": [0, 64]
+
+strategy_a_earnings_momentum:
+  surprise_vs_consensus_pct_min: 20.0
+  gap_up_pct_min: 3.0
+  gap_up_pct_max: 15.0
+  relative_volume_min: 3.0
+
+strategy_b_breakout:
+  relative_volume_min: 2.0
+  ma_periods: [20, 100, 200]
+
+strategy_c_theme_momentum:
+  description: "国策・テーマ初動。公式情報の発表時刻を起点に出来高急増・VWAP・上昇率を分析する。"
+
+backtest:
+  adoption_criteria:
+    profit_factor_min: 1.5
+    realized_risk_reward_min: 2.0
+    max_drawdown_pct_max: 10.0
+    trades_per_strategy_target: 300
+  risk_reward_grid: [2.0, 2.5, 3.0]
+  holding_period_grid_sessions: [0, 1, 2, 3, 4, 5]
+  timeframes: ["1d"]   # 1分・5分・15分足は現状データ未取得(DATA_AUDIT.md参照)
+  pre_2022_04_rule: "2022年4月以前のデータは旧市場区分との対応関係を確認できる場合のみ使用する"
+
+data_sources:
+  tradingview_premium: true
+  jquants: false

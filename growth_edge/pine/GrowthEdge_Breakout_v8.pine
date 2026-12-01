@@ -1,0 +1,35 @@
+// GROWTH EDGE Ver.8.0 — 戦略B(高値更新ブレイクアウト) 監視用インジケータ(ドラフト)
+// breakout.py の判定条件を再現したもの。TradingView Premiumへの追加・アラート作成は
+// 本人の手動操作が必要(本セッションからTradingViewへは接続していない)。
+// astra系の過去実装で「通常アラートは作成時のコード・入力値を保持するため、
+// ファイル編集だけでは既存アラートは変わらない」ことが確認されている。
+// 銘柄を入れ替える場合はアラートを作り直すこと。
+//@version=6
+indicator("GrowthEdge Breakout v8", overlay = true)
+
+relVolMin = input.float(2.0, "相対出来高の最低倍率")
+maShort    = input.int(20, "短期MA")
+maMid      = input.int(100, "中期MA")
+maLong     = input.int(200, "長期MA")
+wickRatioMax = input.float(0.4, "上ヒゲ許容比率(これ以上は除外)")
+
+ma20  = ta.sma(close, maShort)
+ma100 = ta.sma(close, maMid)
+ma200 = ta.sma(close, maLong)
+
+relVol = volume / ta.sma(volume, 25)
+high52w = ta.highest(high, 252)[1]
+isBreakout = close >= high52w * 0.999
+trendAligned = ma20 > ma100 and ma100 > ma200
+
+fullRange = high - low
+upperWick = high - math.max(open, close)
+hasUpperWickRejection = fullRange > 0 and (upperWick / fullRange) >= wickRatioMax
+
+signal = isBreakout and trendAligned and (relVol >= relVolMin) and not hasUpperWickRejection
+
+plotshape(signal, title = "Breakout", style = shape.triangleup, location = location.belowbar,
+          color = color.new(color.lime, 0), size = size.small)
+
+alertcondition(signal, title = "GrowthEdge Breakout",
+               message = "GrowthEdge breakout: {{ticker}} close={{close}}")

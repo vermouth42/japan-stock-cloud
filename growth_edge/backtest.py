@@ -1,0 +1,231 @@
+"""バックテスト・エンジン(指示書7章)。
+
+複数銘柄のシグナルを日付順にマージし、共有の口座資金(equity)・最大同時保有2銘柄・
+合計予定リスク4%などの資金管理制約(risk_manager.py)の下でシミュレーションする。
+
+未来情報の混入を避けるため、シグナルはN日目の終値で判定し、約定はN+1日目の始値
+(スリッページ込み)とする。保有期間は最大5営業日(指示書6章)で、それまでに損切り・
+利確に達しなければ5日目の終値で強制手仕舞いする。同一日内で利確・損切りの両方に
+達した場合はexecution_model.resolve_same_bar_exitにより保守的(損切り優先)に評価する。
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date as date_cls
+
+import execution_model as em
+import risk_manager as rm
+
+
+@dataclass
+class Trade:
+    code: str
+    signal_date: str
+    entry_date: str
+    entry_price: float
+    stop_price: float
+    target_price: float
+    shares: int
+    planned_risk_jpy: float
+    exit_date: str | None = None
+    exit_price: float | None = None
+    exit_reason: str | None = None
+    holding_sessions: int = 0
+    pnl_jpy: float | None = None
+    r_multiple: float | None = None
+    fees_jpy: float = 0.0
+
+
+@dataclass
+class BacktestResult:
+    trades: list[Trade]
+    equity_curve: list[dict]  # [{"date": ..., "equity_jpy": ...}]
+    halts: list[dict] = field(default_factory=list)
+
+
+def _iso_week_key(iso_date: str) -> str:
+    y, w, _ = date_cls.fromisoformat(iso_date).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def run_backtest(
+    signals: list,  # BreakoutSignal等、.date/.code/.entry_price/.stop_price を持つもの
+    bars_by_code: dict[str, list[dict]],
+    *,
+    risk_cfg: rm.RiskConfig,
+    exec_cfg: em.ExecutionConfig | None = None,
+    max_holding_sessions: int = 5,
+    reward_multiple: float | None = None,
+) -> BacktestResult:
+    exec_cfg = exec_cfg or em.ExecutionConfig()
+
+    bar_lookup: dict[str, dict[str, dict]] = {
+        code: {b["date"]: b for b in bars} for code, bars in bars_by_code.items()
+    }
+    all_dates = sorted({d for bars in bars_by_code.values() for d in (b["date"] for b in bars)})
+
+    signals_by_date: dict[str, list] = defaultdict(list)
+    for sig in signals:
+        signals_by_date[sig.date].append(sig)
+
+    equity = risk_cfg.initial_capital_jpy
+    peak_equity = equity
+    open_positions: list[Trade] = []
+    closed_trades: list[Trade] = []
+    equity_curve: list[dict] = []
+    halts: list[dict] = []
+    realized_today = 0.0
+    realized_this_week = 0.0
+    current_week_key = None
+
+    for i, date in enumerate(all_dates):
+        week_key = _iso_week_key(date)
+        if week_key != current_week_key:
+            realized_this_week = 0.0
+            current_week_key = week_key
+        realized_today = 0.0
+
+        # --- 既存ポジションの判定(当日バーで利確・損切り・期限切れを確認) ---
+        still_open = []
+        for trade in open_positions:
+            bar = bar_lookup.get(trade.code, {}).get(date)
+            if bar is None:
+                still_open.append(trade)
+                continue
+            trade.holding_sessions += 1
+            exit_result = em.resolve_same_bar_exit(bar, trade.stop_price, trade.target_price)
+            forced_exit = exit_result.exit_reason == "none" and trade.holding_sessions >= max_holding_sessions
+            if exit_result.exit_reason != "none" or forced_exit:
+                exit_price = exit_result.exit_price
+                exit_reason = exit_result.exit_reason if exit_result.exit_reason != "none" else "time_exit"
+                sell_price = em.apply_slippage(exit_price, exec_cfg, "sell")
+                notional_entry = trade.entry_price * trade.shares
+                notional_exit = sell_price * trade.shares
+                fees = em.commission(notional_entry, exec_cfg) + em.commission(notional_exit, exec_cfg)
+                pnl = notional_exit - notional_entry - fees
+                trade.exit_date, trade.exit_price, trade.exit_reason = date, sell_price, exit_reason
+                trade.pnl_jpy, trade.fees_jpy = pnl, fees
+                trade.r_multiple = pnl / trade.planned_risk_jpy if trade.planned_risk_jpy else None
+                equity += pnl
+                realized_today += pnl
+                realized_this_week += pnl
+                closed_trades.append(trade)
+            else:
+                still_open.append(trade)
+        open_positions = still_open
+        peak_equity = max(peak_equity, equity)
+
+        state = rm.PortfolioState(
+            equity_jpy=equity, peak_equity_jpy=peak_equity,
+            realized_pnl_today_jpy=realized_today, realized_pnl_this_week_jpy=realized_this_week,
+            open_positions=len(open_positions),
+            open_planned_risk_jpy=sum(t.planned_risk_jpy for t in open_positions),
+        )
+        halt = rm.check_trading_halt(state, risk_cfg)
+        if halt.halted:
+            halts.append({"date": date, "reasons": halt.reasons})
+
+        # --- 新規エントリー: 前営業日に出たシグナルを当日始値で約定する ---
+        if not halt.halted and i > 0:
+            prior_date = all_dates[i - 1]
+            for sig in signals_by_date.get(prior_date, []):
+                if len(open_positions) >= risk_cfg.max_concurrent_positions:
+                    break
+                bar_today = bar_lookup.get(sig.code, {}).get(date)
+                if bar_today is None:
+                    continue
+                entry_price = em.apply_slippage(float(bar_today["open"]), exec_cfg, "buy")
+                plan = rm.size_position(equity, entry_price, sig.stop_price, risk_cfg, reward_multiple)
+                if plan.shares <= 0:
+                    continue
+                open_positions.append(Trade(
+                    code=sig.code, signal_date=sig.date, entry_date=date,
+                    entry_price=entry_price, stop_price=sig.stop_price,
+                    target_price=plan.risk_reward_target_price, shares=plan.shares,
+                    planned_risk_jpy=plan.planned_risk_jpy,
+                ))
+
+        equity_curve.append({"date": date, "equity_jpy": equity, "open_positions": len(open_positions)})
+
+    return BacktestResult(trades=closed_trades, equity_curve=equity_curve, halts=halts)
+
+
+def max_drawdown_pct(equity_curve: list[dict]) -> float:
+    peak = float("-inf")
+    worst = 0.0
+    for point in equity_curve:
+        peak = max(peak, point["equity_jpy"])
+        if peak > 0:
+            worst = max(worst, (peak - point["equity_jpy"]) / peak * 100)
+    return worst
+
+
+def max_losing_streak(trades: list[Trade]) -> int:
+    streak = worst = 0
+    for t in sorted(trades, key=lambda t: t.exit_date or ""):
+        if (t.pnl_jpy or 0) < 0:
+            streak += 1
+            worst = max(worst, streak)
+        else:
+            streak = 0
+    return worst
+
+
+def compute_metrics(trades: list[Trade], equity_curve: list[dict], *, initial_capital_jpy: float) -> dict:
+    n = len(trades)
+    if n == 0:
+        return {
+            "trade_count": 0, "win_rate_pct": None, "profit_factor": None,
+            "expectancy_jpy": None, "realized_risk_reward": None, "avg_r_multiple": None,
+            "max_drawdown_pct": max_drawdown_pct(equity_curve),
+            "total_return_pct": 0.0, "max_losing_streak": 0,
+            "avg_holding_sessions": None, "by_year": {}, "by_month": {},
+        }
+
+    wins = [t for t in trades if (t.pnl_jpy or 0) > 0]
+    losses = [t for t in trades if (t.pnl_jpy or 0) <= 0]
+    gross_profit = sum(t.pnl_jpy for t in wins)
+    gross_loss = -sum(t.pnl_jpy for t in losses)
+    final_equity = equity_curve[-1]["equity_jpy"] if equity_curve else initial_capital_jpy
+
+    # 実現リスクリワード = 平均利益額 ÷ 平均損失額(絶対値)。勝率とは独立に
+    # 「勝った時の大きさ vs 負けた時の大きさ」を見る、指示書6章のリスクリワードと
+    # 同じ定義(目標値/ストップ値の比)の実績版。R倍数の単純平均(avg_r_multiple)は
+    # 勝率の影響を含むため別の補助指標として扱う。
+    avg_win = (gross_profit / len(wins)) if wins else None
+    avg_loss = (gross_loss / len(losses)) if losses else None
+    realized_risk_reward = (avg_win / avg_loss) if (avg_win is not None and avg_loss) else None
+
+    r_multiples = [t.r_multiple for t in trades if t.r_multiple is not None]
+
+    by_year: dict[str, list[Trade]] = defaultdict(list)
+    by_month: dict[str, list[Trade]] = defaultdict(list)
+    for t in trades:
+        key_date = t.exit_date or t.entry_date
+        by_year[key_date[:4]].append(t)
+        by_month[key_date[:7]].append(t)
+
+    def _bucket_stats(bucket: list[Trade]) -> dict:
+        w = [t for t in bucket if (t.pnl_jpy or 0) > 0]
+        return {
+            "trade_count": len(bucket),
+            "win_rate_pct": len(w) / len(bucket) * 100 if bucket else None,
+            "total_pnl_jpy": sum(t.pnl_jpy or 0 for t in bucket),
+        }
+
+    return {
+        "trade_count": n,
+        "win_rate_pct": len(wins) / n * 100,
+        "profit_factor": (gross_profit / gross_loss) if gross_loss > 0 else None,
+        "expectancy_jpy": sum(t.pnl_jpy or 0 for t in trades) / n,
+        "realized_risk_reward": realized_risk_reward,
+        "avg_r_multiple": (sum(r_multiples) / len(r_multiples)) if r_multiples else None,
+        "max_drawdown_pct": max_drawdown_pct(equity_curve),
+        "total_return_pct": (final_equity - initial_capital_jpy) / initial_capital_jpy * 100,
+        "max_losing_streak": max_losing_streak(trades),
+        "avg_holding_sessions": sum(t.holding_sessions for t in trades) / n,
+        "total_fees_jpy": sum(t.fees_jpy for t in trades),
+        "by_year": {k: _bucket_stats(v) for k, v in sorted(by_year.items())},
+        "by_month": {k: _bucket_stats(v) for k, v in sorted(by_month.items())},
+    }

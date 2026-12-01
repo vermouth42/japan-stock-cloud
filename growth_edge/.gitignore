@@ -1,0 +1,4 @@
+# 再生成可能な大容量キャッシュ(data_fetch.pyで再取得できる)
+cache/
+__pycache__/
+*.pyc
