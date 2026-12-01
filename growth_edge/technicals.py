@@ -105,18 +105,25 @@ def all_time_high(values: list[float]) -> list[float]:
     return out
 
 
-def is_52w_high_breakout(bars: list[dict], tolerance_pct: float = 0.1) -> list[bool]:
-    """直近252営業日高値(当日を除く)にtolerance_pct%以内で当日終値が達したか。"""
+def is_new_high_breakout(bars: list[dict], lookback: int = 252, tolerance_pct: float = 0.1) -> list[bool]:
+    """直近lookback営業日高値(当日を除く)にtolerance_pct%以内で当日終値が達したか。
+    lookback=252は52週高値、20/60/120等に変えれば指示書7章の「20・60・120・252日高値更新」
+    比較に使える。
+    """
     highs = [float(b["high"]) for b in bars]
     out = []
     for i in range(len(bars)):
-        if i < 252:
+        if i < lookback:
             out.append(False)
             continue
-        prior_high = max(highs[i - 252:i])
+        prior_high = max(highs[i - lookback:i])
         close = float(bars[i]["close"])
         out.append(close >= prior_high * (1 - tolerance_pct / 100))
     return out
+
+
+def is_52w_high_breakout(bars: list[dict], tolerance_pct: float = 0.1) -> list[bool]:
+    return is_new_high_breakout(bars, lookback=252, tolerance_pct=tolerance_pct)
 
 
 @dataclass
@@ -176,6 +183,21 @@ def consolidation_range(bars: list[dict], lookback: int) -> dict | None:
         "range_pct": (high - low) / last_close * 100,
         "sessions": lookback,
     }
+
+
+def market_regime_by_date(index_bars: list[dict], ma_period: int = 200) -> dict[str, str]:
+    """指数(日経平均等)の終値がma_period日移動平均より上なら'bull'、下なら'bear'。
+    指示書7章「市場環境別成績」「地合いフィルタあり・なしの比較」に使う。
+    """
+    close_series = closes(index_bars)
+    ma = sma(close_series, ma_period)
+    out = {}
+    for i, bar in enumerate(index_bars):
+        if ma[i] is None:
+            out[bar["date"]] = "unknown"
+        else:
+            out[bar["date"]] = "bull" if close_series[i] > ma[i] else "bear"
+    return out
 
 
 def has_upper_wick_rejection(bar: dict, wick_ratio_threshold: float = 0.4) -> bool:

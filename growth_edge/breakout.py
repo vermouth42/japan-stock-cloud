@@ -1,4 +1,4 @@
-"""戦略B: 高値更新ブレイクアウト(指示書4章)。
+"""戦略B: 高値更新ブレイクアウト(指示書4章、Ver.8.1でパラメータ感応度分析用に拡張)。
 
 実データ(日足OHLCV)のみで再現可能な定量条件として実装した、3戦略の中で唯一
 「模擬データではなく実データで」バックテストできる戦略(DATA_AUDIT.md参照)。
@@ -8,6 +8,10 @@
     (consolidation_range)で近似した。
   - ダウ理論はtechnicals.dow_trendのスイング高安判定で近似した。
   - エリオット波動は再現可能な定量条件に落とし込めないため実装していない。
+
+Ver.8.1で追加: 高値更新の判定期間(breakout_lookback)、ストップ方式(stop_mode:
+ATR / 固定%)、ブレイク直後エントリーと押し目エントリー(detect_pullback_entries)を
+パラメータ化した。トレーリングストップはbacktest.py側のstop_mode="trailing"で対応する。
 """
 from __future__ import annotations
 
@@ -25,39 +29,58 @@ class BreakoutSignal:
     reasons: list[str]
     relative_volume: float
     consolidation_range_pct: float | None
+    atr_at_entry: float | None = None
+
+
+def _compute_stop(entry_price: float, atr_value: float | None, *, stop_mode: str,
+                   atr_stop_multiple: float, fixed_stop_pct: float) -> float | None:
+    if stop_mode == "fixed_pct":
+        return entry_price * (1 - fixed_stop_pct / 100)
+    # atr / trailing(trailingの初期ストップもATR基準で置く。更新はbacktest.py側)
+    if atr_value is None or atr_value <= 0:
+        return None
+    return entry_price - atr_value * atr_stop_multiple
 
 
 def detect_breakout_signals(
     bars: list[dict],
     *,
     relative_volume_min: float = 2.0,
-    ma_periods: tuple[int, int, int] = (20, 100, 200),
+    ma_periods: tuple[int, int, int] | None = (20, 100, 200),
     consolidation_lookback: int = 60,
     consolidation_max_range_pct: float = 35.0,
     breakout_lookback: int = 252,
     wick_ratio_threshold: float = 0.4,
+    stop_mode: str = "atr",  # "atr" | "fixed_pct" | "trailing"(初期ストップはatrと同じ)
     atr_stop_multiple: float = 1.5,
+    fixed_stop_pct: float = 8.0,
 ) -> list[BreakoutSignal]:
-    """1銘柄分のbars(古い→新しい)から、ブレイクアウト・シグナルの日を全て検出する。"""
-    if len(bars) < max(breakout_lookback, max(ma_periods)) + 1:
+    """1銘柄分のbars(古い→新しい)から、ブレイクアウト・シグナルの日を全て検出する。
+    ma_periods=Noneでトレンド整列フィルタを無効化できる(感応度分析用)。
+    """
+    min_required = breakout_lookback if ma_periods is None else max(breakout_lookback, max(ma_periods))
+    if len(bars) < min_required + 1:
         return []
 
     close_series = tech.closes(bars)
-    ma_short = tech.sma(close_series, ma_periods[0])
-    ma_mid = tech.sma(close_series, ma_periods[1])
-    ma_long = tech.sma(close_series, ma_periods[2])
+    ma_short = ma_mid = ma_long = None
+    if ma_periods is not None:
+        ma_short = tech.sma(close_series, ma_periods[0])
+        ma_mid = tech.sma(close_series, ma_periods[1])
+        ma_long = tech.sma(close_series, ma_periods[2])
     rel_vol = tech.relative_volume(bars, lookback=25)
     atr_series = tech.atr(bars, period=14)
-    breakout_flags = tech.is_52w_high_breakout(bars, tolerance_pct=0.1)
+    breakout_flags = tech.is_new_high_breakout(bars, lookback=breakout_lookback, tolerance_pct=0.1)
 
     signals: list[BreakoutSignal] = []
     for i in range(len(bars)):
         if not breakout_flags[i]:
             continue
-        if ma_short[i] is None or ma_mid[i] is None or ma_long[i] is None:
-            continue  # MA200が揃うまでは判定不能(データ不足を欠損として扱う)
-        if not (ma_short[i] > ma_mid[i] > ma_long[i]):
-            continue  # トレンド未整列
+        if ma_periods is not None:
+            if ma_short[i] is None or ma_mid[i] is None or ma_long[i] is None:
+                continue  # MAが揃うまでは判定不能(データ不足を欠損として扱う)
+            if not (ma_short[i] > ma_mid[i] > ma_long[i]):
+                continue  # トレンド未整列
         if rel_vol[i] is None or rel_vol[i] < relative_volume_min:
             continue  # 出来高不足を除外
         if tech.has_upper_wick_rejection(bars[i], wick_ratio_threshold):
@@ -68,13 +91,11 @@ def detect_breakout_signals(
         if consolidation is not None and consolidation["range_pct"] > consolidation_max_range_pct:
             continue  # 保ち合いになっていない(値幅が広すぎる)
 
-        atr_value = atr_series[i]
-        if atr_value is None or atr_value <= 0:
-            continue
-
         entry_price = float(bars[i]["close"])
-        stop_price = entry_price - atr_value * atr_stop_multiple
-        if stop_price >= entry_price:
+        atr_value = atr_series[i]
+        stop_price = _compute_stop(entry_price, atr_value, stop_mode=stop_mode,
+                                    atr_stop_multiple=atr_stop_multiple, fixed_stop_pct=fixed_stop_pct)
+        if stop_price is None or stop_price >= entry_price:
             continue
 
         signals.append(BreakoutSignal(
@@ -82,9 +103,59 @@ def detect_breakout_signals(
             code=bars[i]["code"],
             entry_price=entry_price,
             stop_price=stop_price,
-            reasons=["52week_high_breakout", "ma_trend_aligned", "relative_volume_ok",
-                     "no_upper_wick_rejection"],
+            reasons=["new_high_breakout", "ma_trend_aligned" if ma_periods else "no_trend_filter",
+                     "relative_volume_ok", "no_upper_wick_rejection"],
             relative_volume=rel_vol[i],
             consolidation_range_pct=consolidation["range_pct"] if consolidation else None,
+            atr_at_entry=atr_value,
         ))
     return signals
+
+
+def detect_pullback_entries(
+    bars: list[dict],
+    breakout_signals: list[BreakoutSignal],
+    *,
+    pullback_window_sessions: int = 5,
+    pullback_to_ma_period: int = 20,
+    pullback_tolerance_pct: float = 2.0,
+    stop_mode: str = "atr",
+    atr_stop_multiple: float = 1.5,
+    fixed_stop_pct: float = 8.0,
+) -> list[BreakoutSignal]:
+    """ブレイクアウト直後ではなく、ブレイク後pullback_window_sessions日以内に
+    pullback_to_ma_period日移動平均へ押し目を作り、その日が強い反発(終値>始値)で
+    あった場合にエントリーする変種(指示書7章「ブレイク直後と押し目エントリーの比較」)。
+    """
+    by_date_index = {b["date"]: i for i, b in enumerate(bars)}
+    close_series = tech.closes(bars)
+    ma = tech.sma(close_series, pullback_to_ma_period)
+    atr_series = tech.atr(bars, period=14)
+
+    out: list[BreakoutSignal] = []
+    for sig in breakout_signals:
+        start = by_date_index.get(sig.date)
+        if start is None:
+            continue
+        for j in range(start + 1, min(start + 1 + pullback_window_sessions, len(bars))):
+            bar = bars[j]
+            if ma[j] is None:
+                continue
+            close_price = float(bar["close"])
+            near_ma = abs(close_price - ma[j]) / ma[j] * 100 <= pullback_tolerance_pct
+            strong_bar = float(bar["close"]) > float(bar["open"])
+            if near_ma and strong_bar:
+                atr_value = atr_series[j]
+                stop_price = _compute_stop(close_price, atr_value, stop_mode=stop_mode,
+                                            atr_stop_multiple=atr_stop_multiple,
+                                            fixed_stop_pct=fixed_stop_pct)
+                if stop_price is None or stop_price >= close_price:
+                    continue
+                out.append(BreakoutSignal(
+                    date=bar["date"], code=bar["code"], entry_price=close_price,
+                    stop_price=stop_price,
+                    reasons=["pullback_to_ma_after_breakout"],
+                    relative_volume=0.0, consolidation_range_pct=None, atr_at_entry=atr_value,
+                ))
+                break  # 最初の押し目反発だけを採用(1ブレイクにつき最大1エントリー)
+    return out

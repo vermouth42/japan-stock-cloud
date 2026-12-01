@@ -164,7 +164,9 @@ def write_outputs(pipeline_result: dict) -> None:
     (ROOT / "backtest_results.json").write_text(
         json.dumps(json_safe, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
-    (ROOT / "BACKTEST_REPORT.md").write_text(render_report_md(pipeline_result), encoding="utf-8")
+    # BACKTEST_REPORT.mdは手動で保守する包括的な報告書(Ver.8.1〜)のため、
+    # ここでは自動生成版を別名で出力し、BACKTEST_REPORT.md自体は上書きしない。
+    (ROOT / "backtest_report_autogen.md").write_text(render_report_md(pipeline_result), encoding="utf-8")
 
 
 def render_report_md(r: dict) -> str:

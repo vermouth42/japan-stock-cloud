@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+import technicals as tech
 from fundamentals import EarningsEvent
 
 
@@ -84,5 +85,75 @@ def detect_earnings_momentum_signals(
             date=today["date"], code=today["code"], entry_price=float(today["close"]),
             gap_pct=gap_pct, relative_volume=relative_volume, surprise_pct=surprise,
             reasons=["earnings_surprise_ok", "gap_in_range", "relative_volume_ok"],
+        ))
+    return signals
+
+
+@dataclass
+class RealDisclosureReactionSignal:
+    date: str
+    code: str
+    entry_price: float
+    stop_price: float
+    gap_pct: float
+    relative_volume: float
+    disclosed_at_time: str
+    reasons: list[str]
+
+
+def detect_real_disclosure_reaction_signals(
+    bars: list[dict],
+    disclosure_dates: list[tuple[str, str]],  # [(disclosed_date, disclosed_time), ...]
+    *,
+    gap_min_pct: float = 3.0,
+    gap_max_pct: float = 15.0,
+    relative_volume_min: float = 3.0,
+    atr_stop_multiple: float = 1.5,
+) -> list[RealDisclosureReactionSignal]:
+    """Ver.8.1追加: TDnetで実際に取得した決算短信・業績予想修正の公開時刻(実データ)を
+    使った探索的バックテスト用。市場予想データが無いため「サプライズ%20以上」の判定は
+    行わず、公開翌営業日(15時以降公開は翌営業日、それ以前は当日)の寄付きギャップと
+    相対出来高のみで判定する。指示書本来の基準より緩い簡易版であり、正式検証ではない
+    (IMPLEMENTATION_STATUS.md参照)。
+    """
+    dates_sorted = [b["date"] for b in bars]
+    atr_series = tech.atr(bars, period=14)
+    signals: list[RealDisclosureReactionSignal] = []
+
+    for disclosed_date, disclosed_time in disclosure_dates:
+        try:
+            idx = dates_sorted.index(disclosed_date)
+        except ValueError:
+            continue
+        hour = int(disclosed_time.split(":")[0])
+        react_idx = idx + 1 if hour >= 15 else idx
+        if react_idx >= len(bars) or react_idx == 0:
+            continue
+
+        today, prior = bars[react_idx], bars[react_idx - 1]
+        gap_pct = (float(today["open"]) - float(prior["close"])) / float(prior["close"]) * 100
+        if not (gap_min_pct <= gap_pct <= gap_max_pct):
+            continue
+
+        volumes = [float(b["volume"]) for b in bars[max(0, react_idx - 25):react_idx]]
+        if len(volumes) < 10:
+            continue
+        avg_volume = sum(volumes) / len(volumes)
+        relative_volume = float(today["volume"]) / avg_volume if avg_volume > 0 else 0.0
+        if relative_volume < relative_volume_min:
+            continue
+
+        atr_value = atr_series[react_idx]
+        if atr_value is None or atr_value <= 0:
+            continue
+        entry_price = float(today["close"])
+        stop_price = entry_price - atr_value * atr_stop_multiple
+        if stop_price >= entry_price:
+            continue
+
+        signals.append(RealDisclosureReactionSignal(
+            date=today["date"], code=today["code"], entry_price=entry_price, stop_price=stop_price,
+            gap_pct=gap_pct, relative_volume=relative_volume, disclosed_at_time=disclosed_time,
+            reasons=["real_tdnet_disclosure", "gap_in_range", "relative_volume_ok"],
         ))
     return signals

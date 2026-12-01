@@ -35,6 +35,7 @@ class Trade:
     pnl_jpy: float | None = None
     r_multiple: float | None = None
     fees_jpy: float = 0.0
+    atr_at_entry: float | None = None
 
 
 @dataclass
@@ -57,7 +58,11 @@ def run_backtest(
     exec_cfg: em.ExecutionConfig | None = None,
     max_holding_sessions: int = 5,
     reward_multiple: float | None = None,
+    trailing_atr_multiple: float | None = None,
 ) -> BacktestResult:
+    """trailing_atr_multipleを指定すると、ストップをエントリー時ATR×倍数で追随させる
+    (安値側にのみ引き上げる。指示書6章の「損切り幅の事後拡大禁止」を守り、縮める方向のみ)。
+    """
     exec_cfg = exec_cfg or em.ExecutionConfig()
 
     bar_lookup: dict[str, dict[str, dict]] = {
@@ -94,6 +99,9 @@ def run_backtest(
                 still_open.append(trade)
                 continue
             trade.holding_sessions += 1
+            if trailing_atr_multiple is not None and trade.atr_at_entry:
+                candidate_stop = float(bar["high"]) - trade.atr_at_entry * trailing_atr_multiple
+                trade.stop_price = max(trade.stop_price, candidate_stop)  # 引き上げのみ
             exit_result = em.resolve_same_bar_exit(bar, trade.stop_price, trade.target_price)
             forced_exit = exit_result.exit_reason == "none" and trade.holding_sessions >= max_holding_sessions
             if exit_result.exit_reason != "none" or forced_exit:
@@ -102,7 +110,9 @@ def run_backtest(
                 sell_price = em.apply_slippage(exit_price, exec_cfg, "sell")
                 notional_entry = trade.entry_price * trade.shares
                 notional_exit = sell_price * trade.shares
-                fees = em.commission(notional_entry, exec_cfg) + em.commission(notional_exit, exec_cfg)
+                interest = (em.margin_interest(notional_entry, trade.holding_sessions, exec_cfg)
+                            if risk_cfg.allow_margin else 0.0)
+                fees = em.commission(notional_entry, exec_cfg) + em.commission(notional_exit, exec_cfg) + interest
                 pnl = notional_exit - notional_entry - fees
                 trade.exit_date, trade.exit_price, trade.exit_reason = date, sell_price, exit_reason
                 trade.pnl_jpy, trade.fees_jpy = pnl, fees
@@ -144,11 +154,49 @@ def run_backtest(
                     entry_price=entry_price, stop_price=sig.stop_price,
                     target_price=plan.risk_reward_target_price, shares=plan.shares,
                     planned_risk_jpy=plan.planned_risk_jpy,
+                    atr_at_entry=getattr(sig, "atr_at_entry", None),
                 ))
 
         equity_curve.append({"date": date, "equity_jpy": equity, "open_positions": len(open_positions)})
 
     return BacktestResult(trades=closed_trades, equity_curve=equity_curve, halts=halts)
+
+
+def filter_signals_by_regime(signals: list, regime_by_date: dict[str, str],
+                              allowed: tuple[str, ...] = ("bull",)) -> list:
+    """指示書7章「地合いフィルタあり・なしの比較」用。regime_by_dateは
+    technicals.market_regime_by_dateの出力(日経平均等)。日付が無い場合は通す
+    (指数側のデータ欠損で機会的に除外しない)。
+    """
+    return [s for s in signals if regime_by_date.get(s.date, "unknown") in allowed or
+            regime_by_date.get(s.date, "unknown") == "unknown"]
+
+
+def split_train_test_by_date(all_dates: list[str], train_fraction: float = 0.7) -> tuple[str, str, str]:
+    """日付リストを学習期間と最終評価期間に分割する分割点を返す。
+    (train_start, split_date, test_end) — [train_start, split_date) が学習期間、
+    [split_date, test_end] が最終評価期間(ホールドアウト)。
+    """
+    if not all_dates:
+        raise ValueError("empty date range")
+    idx = int(len(all_dates) * train_fraction)
+    idx = min(max(idx, 1), len(all_dates) - 1)
+    return all_dates[0], all_dates[idx], all_dates[-1]
+
+
+def buy_and_hold_return_pct(bars_by_code: dict[str, list[dict]], *,
+                             start_date: str | None = None, end_date: str | None = None) -> float | None:
+    """ユニバース等分買い(各銘柄に同額配分)で単純保有した場合のリターン(指示書7章の比較対象)。"""
+    returns = []
+    for bars in bars_by_code.values():
+        window = [b for b in bars if (start_date is None or b["date"] >= start_date)
+                  and (end_date is None or b["date"] <= end_date)]
+        if len(window) < 2:
+            continue
+        first_close, last_close = float(window[0]["close"]), float(window[-1]["close"])
+        if first_close > 0:
+            returns.append((last_close - first_close) / first_close * 100)
+    return sum(returns) / len(returns) if returns else None
 
 
 def max_drawdown_pct(equity_curve: list[dict]) -> float:

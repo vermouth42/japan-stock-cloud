@@ -23,6 +23,7 @@ class RiskConfig:
     max_drawdown_stop_pct: float
     forbid_averaging_down: bool = True
     forbid_post_entry_stop_widening: bool = True
+    allow_margin: bool = True
 
     @classmethod
     def from_config(cls, cfg: dict) -> "RiskConfig":
@@ -40,6 +41,7 @@ class RiskConfig:
             max_drawdown_stop_pct=c["max_drawdown_stop_pct"],
             forbid_averaging_down=c.get("forbid_averaging_down", True),
             forbid_post_entry_stop_widening=c.get("forbid_post_entry_stop_widening", True),
+            allow_margin=c.get("allow_margin", True),
         )
 
 
