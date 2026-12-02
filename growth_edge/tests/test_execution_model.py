@@ -42,6 +42,26 @@ class ExecutionModelTests(unittest.TestCase):
         interest_5d = em.margin_interest(1_000_000, 5, cfg)
         self.assertAlmostEqual(interest_5d, interest_1d * 5)
 
+    def test_gap_down_through_stop_fills_at_open_not_stop(self):
+        # 前日終値100、ストップ90。当日は80で寄り付き(ギャップダウンでストップを飛び越え)。
+        bar = {"open": 80, "high": 85, "low": 78, "close": 79}
+        result = em.resolve_same_bar_exit(bar, stop_price=90, target_price=120)
+        self.assertEqual(result.exit_reason, "stop")
+        self.assertEqual(result.exit_price, 80)  # ストップ価格(90)ではなく始値(80)で約定
+
+    def test_normal_stop_hit_without_gap_fills_at_stop_price(self):
+        bar = {"open": 98, "high": 99, "low": 85, "close": 88}
+        result = em.resolve_same_bar_exit(bar, stop_price=90, target_price=120)
+        self.assertEqual(result.exit_price, 90)  # 始値(98)はストップより上なのでストップ価格で約定
+
+    def test_suspected_limit_lock_detects_narrow_range_big_drop(self):
+        bar = {"open": 80, "high": 80, "low": 80, "close": 80}  # 前日比-20%、値幅ゼロ(値が全く動かない)
+        self.assertTrue(em.is_suspected_limit_lock(bar, prior_close=100))
+
+    def test_suspected_limit_lock_not_triggered_on_normal_day(self):
+        bar = {"open": 98, "high": 102, "low": 95, "close": 99}
+        self.assertFalse(em.is_suspected_limit_lock(bar, prior_close=100))
+
 
 if __name__ == "__main__":
     unittest.main()

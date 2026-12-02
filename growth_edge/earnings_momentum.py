@@ -115,12 +115,22 @@ def detect_real_disclosure_reaction_signals(
     行わず、公開翌営業日(15時以降公開は翌営業日、それ以前は当日)の寄付きギャップと
     相対出来高のみで判定する。指示書本来の基準より緩い簡易版であり、正式検証ではない
     (IMPLEMENTATION_STATUS.md参照)。
+
+    Ver.8.2で修正: 同一銘柄・同一日に複数件の開示(例: 決算短信と業績予想の修正が
+    同時刻に別々に公開される)があると同じ取引機会が重複してシグナル化され、資金管理の
+    同時保有枠を一つの銘柄で二重に消費してしまうバグが見つかった(実装監査で発見)。
+    同一日付は1件に統合する(最も早い公開時刻を採用)。
     """
     dates_sorted = [b["date"] for b in bars]
     atr_series = tech.atr(bars, period=14)
     signals: list[RealDisclosureReactionSignal] = []
 
+    deduped: dict[str, str] = {}
     for disclosed_date, disclosed_time in disclosure_dates:
+        if disclosed_date not in deduped or disclosed_time < deduped[disclosed_date]:
+            deduped[disclosed_date] = disclosed_time
+
+    for disclosed_date, disclosed_time in sorted(deduped.items()):
         try:
             idx = dates_sorted.index(disclosed_date)
         except ValueError:

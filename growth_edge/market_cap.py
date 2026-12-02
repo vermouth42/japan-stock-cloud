@@ -82,16 +82,53 @@ def fetch_one(code: str, timeout: int = 20, max_retries: int = 3, retry_wait_sec
     return MarketCapSnapshot(code, market_cap_jpy, shares_issued, as_of)
 
 
-def fetch_many(codes: list[str], sleep_sec: float = 0.3) -> dict[str, MarketCapSnapshot]:
+def fetch_many(codes: list[str], sleep_sec: float = 0.3, *,
+               checkpoint_every: int = 20, checkpoint_path: str | None = None,
+               max_consecutive_failures: int = 15,
+               previous_snapshots: dict[str, dict] | None = None) -> dict[str, MarketCapSnapshot]:
+    """Ver.8.2: 長時間ハングした実例(8.5時間、進捗保存なしで全て失われた)を踏まえ、
+    (1) checkpoint_everyごとに中間結果(previous_snapshotsとの結合済み)を保存し、
+    (2) 連続max_consecutive_failures回失敗したら「無理な連続アクセスを避ける」ため
+    早期に中断する。レート制限(持続的なブロック)に対して延々とリトライを続けない。
+    """
     results: dict[str, MarketCapSnapshot] = {}
     total = len(codes)
+    consecutive_failures = 0
     for i, code in enumerate(codes, start=1):
         snap = fetch_one(code)
         results[code] = snap
         status = "OK" if snap.market_cap_jpy is not None else f"FAILED({snap.error})"
         print(f"[{i}/{total}] {status} {code}")
+
+        consecutive_failures = 0 if snap.market_cap_jpy is not None else consecutive_failures + 1
+        if checkpoint_path and i % checkpoint_every == 0:
+            _save_checkpoint(results, checkpoint_path, previous_snapshots)
+        if consecutive_failures >= max_consecutive_failures:
+            print(f"ABORTING: {consecutive_failures} consecutive failures — "
+                  f"suspected persistent block. Avoiding further continuous access.")
+            break
         time.sleep(sleep_sec)
+    if checkpoint_path:
+        _save_checkpoint(results, checkpoint_path, previous_snapshots)
     return results
+
+
+def _save_checkpoint(results: dict[str, MarketCapSnapshot], path: str,
+                      previous_snapshots: dict[str, dict] | None = None) -> None:
+    import json as _json
+    from pathlib import Path as _Path
+
+    merged = dict(previous_snapshots or {})
+    for code, s in results.items():
+        merged[code] = {"market_cap_jpy": s.market_cap_jpy, "shares_issued": s.shares_issued,
+                         "as_of": s.as_of, "error": s.error}
+
+    payload = {
+        "fetched_at_jst": datetime.now(JST).isoformat(timespec="seconds"),
+        "source": "finance.yahoo.co.jp (無料・無登録、今日時点のみ、過去の時価総額ではない)",
+        "snapshots": merged,
+    }
+    _Path(path).write_text(_json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def as_market_cap_by_code(snapshots: dict[str, MarketCapSnapshot]) -> dict[str, float]:
@@ -112,6 +149,8 @@ if __name__ == "__main__":
     parser.add_argument("--sleep-sec", type=float, default=1.5)
     parser.add_argument("--merge-with", help="既存のスナップショットJSONを読み込み、"
                                               "成功済みの銘柄は再取得せず引き継ぐ")
+    parser.add_argument("--max-consecutive-failures", type=int, default=15,
+                         help="これだけ連続失敗したら中断する(持続的ブロック対策)")
     args = parser.parse_args()
 
     raw = json.loads(Path(args.codes_file).read_text(encoding="utf-8"))
@@ -125,7 +164,11 @@ if __name__ == "__main__":
     to_fetch = [c for c in codes if c not in already_ok]
     print(f"skip {len(already_ok)} already-ok codes, fetching {len(to_fetch)} remaining")
 
-    snapshots = fetch_many(to_fetch, sleep_sec=args.sleep_sec)
+    # merge-with先に直接チェックポイント保存する(途中で中断しても必ず進捗が残る)。
+    checkpoint_path = args.merge_with or args.out
+    snapshots = fetch_many(to_fetch, sleep_sec=args.sleep_sec, checkpoint_path=checkpoint_path,
+                            max_consecutive_failures=args.max_consecutive_failures,
+                            previous_snapshots=previous)
     merged = dict(previous)
     for code, s in snapshots.items():
         merged[code] = {

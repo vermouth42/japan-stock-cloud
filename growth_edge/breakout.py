@@ -36,6 +36,16 @@ def _compute_stop(entry_price: float, atr_value: float | None, *, stop_mode: str
                    atr_stop_multiple: float, fixed_stop_pct: float) -> float | None:
     if stop_mode == "fixed_pct":
         return entry_price * (1 - fixed_stop_pct / 100)
+    if stop_mode == "atr_floor_fixed":
+        # Ver.8.2改訂版: ATRストップが浅すぎる(すぐ損切りになりやすい)ケースを避けるため、
+        # ATR基準と固定%基準のうち「より遠い(損切りに強い)」方を採用する。
+        # 感応度分析(学習期間)で固定8%がATR1.5倍より一貫して良い結果だったことに基づく
+        # 事前に決めた改訂(ホールドアウトを見てからの後付けではない。DECISION_LOG.md参照)。
+        fixed_stop = entry_price * (1 - fixed_stop_pct / 100)
+        if atr_value is None or atr_value <= 0:
+            return fixed_stop
+        atr_stop = entry_price - atr_value * atr_stop_multiple
+        return min(atr_stop, fixed_stop)
     # atr / trailing(trailingの初期ストップもATR基準で置く。更新はbacktest.py側)
     if atr_value is None or atr_value <= 0:
         return None

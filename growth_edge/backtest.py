@@ -102,6 +102,15 @@ def run_backtest(
             if trailing_atr_multiple is not None and trade.atr_at_entry:
                 candidate_stop = float(bar["high"]) - trade.atr_at_entry * trailing_atr_multiple
                 trade.stop_price = max(trade.stop_price, candidate_stop)  # 引き上げのみ
+
+            prior_bar = bar_lookup.get(trade.code, {}).get(all_dates[i - 1]) if i > 0 else None
+            limit_locked = (prior_bar is not None
+                             and em.is_suspected_limit_lock(bar, float(prior_bar["close"])))
+            if limit_locked:
+                # ストップ安で約定不能と推定される日は手仕舞いせず持ち越す(指示書6章「約定不能」対応)。
+                still_open.append(trade)
+                continue
+
             exit_result = em.resolve_same_bar_exit(bar, trade.stop_price, trade.target_price)
             forced_exit = exit_result.exit_reason == "none" and trade.holding_sessions >= max_holding_sessions
             if exit_result.exit_reason != "none" or forced_exit:

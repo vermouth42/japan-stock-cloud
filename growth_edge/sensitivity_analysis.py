@@ -35,6 +35,12 @@ BASELINE = dict(
     stop_mode="atr", atr_stop_multiple=1.5, reward_multiple=3.0, max_holding_sessions=5,
 )
 
+# Ver.8.2改訂版: 学習期間の感応度分析(Ver.8.1)で判明した「ATRストップが浅く
+# 早期に損切りされやすい」問題への対応として、ATRと固定8%の遠い方を採用する
+# ストップ方式に事前に変更した(ホールドアウト結果を見てから選んだものではない。
+# DECISION_LOG.md参照)。
+REVISED_B_WIDER_STOP = dict(BASELINE, stop_mode="atr_floor_fixed", fixed_stop_pct=8.0)
+
 
 def generate_signals(bars_by_code: dict[str, list[dict]], **params) -> list:
     signal_kwargs = {k: v for k, v in params.items()
@@ -129,6 +135,16 @@ if __name__ == "__main__":
     holdout_train = run_variant(train_bars, risk_cfg, exec_cfg, regime_by_date, **BASELINE)
     holdout_test = run_official_holdout(test_bars, risk_cfg, exec_cfg)
 
+    # Ver.8.2改訂版(事前に決めた1本のみの変更。ホールドアウトを見てからの選び直しはしない)。
+    import dataclasses
+    exposure_risk_cfg = dataclasses.replace(risk_cfg, max_concurrent_positions=4, risk_per_trade_pct=1.0,
+                                             max_total_planned_risk_pct=4.0)
+
+    revised_train = run_variant(train_bars, risk_cfg, exec_cfg, regime_by_date, **REVISED_B_WIDER_STOP)
+    revised_test = run_variant(test_bars, risk_cfg, exec_cfg, None, **REVISED_B_WIDER_STOP)
+    exposure_train = run_variant(train_bars, exposure_risk_cfg, exec_cfg, regime_by_date, **BASELINE)
+    exposure_test = run_variant(test_bars, exposure_risk_cfg, exec_cfg, None, **BASELINE)
+
     bh_train = bt.buy_and_hold_return_pct(train_bars, start_date=train_start, end_date=split_date)
     bh_test = bt.buy_and_hold_return_pct(test_bars, start_date=split_date, end_date=test_end)
     bh_index_train = bt.buy_and_hold_return_pct({"N225": index_bars}, start_date=train_start, end_date=split_date)
@@ -140,6 +156,10 @@ if __name__ == "__main__":
         "sweep_train_period_exploratory": sweep,
         "baseline_train_period": holdout_train["metrics"],
         "baseline_holdout_period_OFFICIAL": holdout_test["metrics"],
+        "revised_wider_stop_train_period": revised_train["metrics"],
+        "revised_wider_stop_holdout_period_CANDIDATE": revised_test["metrics"],
+        "revised_exposure_train_period": exposure_train["metrics"],
+        "revised_exposure_holdout_period_CANDIDATE": exposure_test["metrics"],
         "buy_and_hold_universe_pct": {"train": bh_train, "holdout": bh_test},
         "buy_and_hold_nikkei225_pct": {"train": bh_index_train, "holdout": bh_index_test},
     }

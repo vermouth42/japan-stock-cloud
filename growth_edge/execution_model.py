@@ -46,17 +46,38 @@ class BarExitResult:
 def resolve_same_bar_exit(bar: dict, stop_price: float, target_price: float) -> BarExitResult:
     """1本の日足の中で高値が目標に、安値がストップに同時に達した場合、
     どちらが先だったかは日足からは判定不能なため、保守的に損切りを優先する。
+
+    ギャップダウン対応(Ver.8.2): 始値が既にストップ価格を下回って寄り付いた場合、
+    ストップ注文は寄り付き値でしか約定できない(ストップ価格そのものでは約定不能)。
+    この場合は始値を約定価格とする(ストップ価格より不利)。信用取引の制度上、
+    ストップ安(値幅制限)で売り手が付かず約定不能になるケースは、
+    is_suspected_limit_lock()で別途判定する。
     """
-    high, low = float(bar["high"]), float(bar["low"])
+    open_, high, low = float(bar["open"]), float(bar["high"]), float(bar["low"])
     hit_stop = low <= stop_price
     hit_target = high >= target_price
-    if hit_stop and hit_target:
-        return BarExitResult(stop_price, "stop")  # 保守的評価
     if hit_stop:
-        return BarExitResult(stop_price, "stop")
+        exit_price = min(stop_price, open_)  # 始値がストップより安ければ始値で約定(ギャップダウン)
+        return BarExitResult(exit_price, "stop")  # 利確と同時到達でも保守的に損切りを優先
     if hit_target:
         return BarExitResult(target_price, "target")
     return BarExitResult(float(bar["close"]), "none")
+
+
+def is_suspected_limit_lock(bar: dict, prior_close: float, *,
+                             narrow_range_pct: float = 0.5, big_move_pct: float = 8.0) -> bool:
+    """ストップ安(値幅制限)で売買が成立しなかった可能性のある日を近似的に検出する。
+    東証の正式な値幅制限テーブル(価格帯別)は実装していない(簡略化、DECISION_LOG.md参照)。
+    その日の値幅が極端に狭く(高値≒安値)、かつ前日比で大きく下落している場合、
+    「寄り付きから動かない=買い手が付かずストップ安のまま張り付いた」可能性が高いと
+    近似する。真の値幅制限表より粗いため、過大・過少検出の両方がありうる。
+    """
+    high, low, close = float(bar["high"]), float(bar["low"]), float(bar["close"])
+    if prior_close <= 0 or close >= prior_close:
+        return False
+    range_pct = (high - low) / prior_close * 100
+    move_pct = (close - prior_close) / prior_close * 100
+    return range_pct <= narrow_range_pct and move_pct <= -big_move_pct
 
 
 def round_trip_cost(notional_jpy: float, cfg: ExecutionConfig) -> float:
