@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import market_calendar as mcal
 from fundamentals import MaterialEvent
 
 
@@ -46,7 +47,8 @@ def detect_theme_momentum_signals(
             idx = dates_sorted.index(announced_date)
         except ValueError:
             continue
-        react_idx = idx + 1 if event.announced_at.hour >= 15 else idx
+        disclosed_time_str = f"{event.announced_at.hour:02d}:{event.announced_at.minute:02d}"
+        react_idx = idx + 1 if mcal.is_after_market_close(announced_date, disclosed_time_str) else idx
         if react_idx >= len(bars) or react_idx == 0:
             continue
 

@@ -22,6 +22,7 @@ class WindowResult:
     window_start: str
     window_end: str
     metrics: dict
+    trades: list = None  # type: ignore[assignment]
 
 
 def generate_windows(all_dates: list[str], window_months: int = 3) -> list[tuple[str, str]]:
@@ -62,8 +63,38 @@ def run_walk_forward(
         result = bt.run_backtest(window_signals, window_bars, risk_cfg=risk_cfg, exec_cfg=exec_cfg)
         metrics = bt.compute_metrics(result.trades, result.equity_curve,
                                       initial_capital_jpy=risk_cfg.initial_capital_jpy)
-        results.append(WindowResult(window_start, window_end, metrics))
+        results.append(WindowResult(window_start, window_end, metrics, trades=result.trades))
     return results
+
+
+def pool_metrics(window_results: list[WindowResult], *, initial_capital_jpy: float) -> dict:
+    """各ウィンドウの資金をリセットして独立に実行した結果から、取引を1本につなげて
+    プールした統計を計算する(指示書「既に確認済みのホールドアウトを新規の未使用
+    検証期間として扱わない」への対応。1つの静的な検証期間を繰り返し見るのではなく、
+    固定パラメータのまま多数の小さな時系列窓をプールして統計的な検出力を高める)。
+    取引を時系列順につなぎ、単一の連続した資金曲線として再構成する(各ウィンドウの
+    リセットは資金管理の停止条件をリフレッシュする目的のみで、プール統計は
+    1本の連続した運用として評価する)。
+    """
+    all_trades = sorted((t for w in window_results for t in (w.trades or [])),
+                         key=lambda t: t.exit_date or t.entry_date)
+    equity = initial_capital_jpy
+    chained_curve = []
+    for t in all_trades:
+        equity += (t.pnl_jpy or 0.0)
+        chained_curve.append({"date": t.exit_date or t.entry_date, "equity_jpy": equity,
+                               "mark_to_market_equity_jpy": equity})
+    if not chained_curve:
+        chained_curve = [{"date": None, "equity_jpy": initial_capital_jpy,
+                           "mark_to_market_equity_jpy": initial_capital_jpy}]
+    metrics = bt.compute_metrics(all_trades, chained_curve, initial_capital_jpy=initial_capital_jpy)
+    per_window_dd = [w.metrics["max_drawdown_pct"] for w in window_results if w.metrics["trade_count"] > 0]
+    metrics["per_window_max_drawdown_pct"] = {
+        "avg": sum(per_window_dd) / len(per_window_dd) if per_window_dd else None,
+        "worst": max(per_window_dd) if per_window_dd else None,
+    }
+    metrics["windows_pooled"] = len(window_results)
+    return metrics
 
 
 def summarize_consistency(window_results: list[WindowResult]) -> dict:

@@ -99,11 +99,18 @@ def run_backtest(
                 still_open.append(trade)
                 continue
             trade.holding_sessions += 1
-            if trailing_atr_multiple is not None and trade.atr_at_entry:
-                candidate_stop = float(bar["high"]) - trade.atr_at_entry * trailing_atr_multiple
+            prior_bar = bar_lookup.get(trade.code, {}).get(all_dates[i - 1]) if i > 0 else None
+
+            if trailing_atr_multiple is not None and trade.atr_at_entry and prior_bar is not None:
+                # 未来情報混入防止(実装監査で発見): 当日の高値でストップを引き上げて
+                # 同じ当日の安値と比較すると、当日のうち高値と安値のどちらが先に
+                # 付いたか不明なのに「先に高値が付いてストップが上がった後で安値に
+                # 到達した」という都合の良い順序を暗黙に仮定してしまう。本日の有効な
+                # ストップは前営業日の終値までに確定している必要があるため、
+                # 前営業日の高値を基準に引き上げる(当日の高値は使わない)。
+                candidate_stop = float(prior_bar["high"]) - trade.atr_at_entry * trailing_atr_multiple
                 trade.stop_price = max(trade.stop_price, candidate_stop)  # 引き上げのみ
 
-            prior_bar = bar_lookup.get(trade.code, {}).get(all_dates[i - 1]) if i > 0 else None
             limit_locked = (prior_bar is not None
                              and em.is_suspected_limit_lock(bar, float(prior_bar["close"])))
             if limit_locked:
@@ -111,7 +118,9 @@ def run_backtest(
                 still_open.append(trade)
                 continue
 
-            exit_result = em.resolve_same_bar_exit(bar, trade.stop_price, trade.target_price)
+            exit_result = em.resolve_same_bar_exit(
+                bar, trade.stop_price, trade.target_price,
+                prior_close=float(prior_bar["close"]) if prior_bar is not None else None)
             forced_exit = exit_result.exit_reason == "none" and trade.holding_sessions >= max_holding_sessions
             if exit_result.exit_reason != "none" or forced_exit:
                 exit_price = exit_result.exit_price
@@ -133,10 +142,23 @@ def run_backtest(
             else:
                 still_open.append(trade)
         open_positions = still_open
-        peak_equity = max(peak_equity, equity)
+
+        # --- 含み損益を反映したmark-to-market equity(実装監査で発見した欠落を修正) ---
+        # 従来は決済時の確定損益しか資産曲線に反映しておらず、保有中に大きく振れて
+        # 戻ってきたケースの最大ドローダウンを過小評価していた。
+        mtm_equity = equity
+        for t in open_positions:
+            bar_now = bar_lookup.get(t.code, {}).get(date)
+            if bar_now is None:
+                continue
+            unrealized_price_pnl = (float(bar_now["close"]) - t.entry_price) * t.shares
+            entry_commission = em.commission(t.entry_price * t.shares, exec_cfg)
+            mtm_equity += unrealized_price_pnl - entry_commission
+
+        peak_equity = max(peak_equity, mtm_equity)
 
         state = rm.PortfolioState(
-            equity_jpy=equity, peak_equity_jpy=peak_equity,
+            equity_jpy=mtm_equity, peak_equity_jpy=peak_equity,
             realized_pnl_today_jpy=realized_today, realized_pnl_this_week_jpy=realized_this_week,
             open_positions=len(open_positions),
             open_planned_risk_jpy=sum(t.planned_risk_jpy for t in open_positions),
@@ -148,6 +170,7 @@ def run_backtest(
         # --- 新規エントリー: 前営業日に出たシグナルを当日始値で約定する ---
         if not halt.halted and i > 0:
             prior_date = all_dates[i - 1]
+            open_notional = sum(t.entry_price * t.shares for t in open_positions)
             for sig in signals_by_date.get(prior_date, []):
                 if len(open_positions) >= risk_cfg.max_concurrent_positions:
                     break
@@ -158,6 +181,11 @@ def run_backtest(
                 plan = rm.size_position(equity, entry_price, sig.stop_price, risk_cfg, reward_multiple)
                 if plan.shares <= 0:
                     continue
+                new_notional = entry_price * plan.shares
+                # 信用余力チェック: 総建玉が資金×信用倍率を超える発注は約定不能として見送る。
+                if (open_notional + new_notional) > equity * risk_cfg.margin_multiple:
+                    continue
+                open_notional += new_notional
                 open_positions.append(Trade(
                     code=sig.code, signal_date=sig.date, entry_date=date,
                     entry_price=entry_price, stop_price=sig.stop_price,
@@ -166,7 +194,10 @@ def run_backtest(
                     atr_at_entry=getattr(sig, "atr_at_entry", None),
                 ))
 
-        equity_curve.append({"date": date, "equity_jpy": equity, "open_positions": len(open_positions)})
+        equity_curve.append({
+            "date": date, "equity_jpy": equity, "mark_to_market_equity_jpy": mtm_equity,
+            "open_positions": len(open_positions),
+        })
 
     return BacktestResult(trades=closed_trades, equity_curve=equity_curve, halts=halts)
 
@@ -174,11 +205,35 @@ def run_backtest(
 def filter_signals_by_regime(signals: list, regime_by_date: dict[str, str],
                               allowed: tuple[str, ...] = ("bull",)) -> list:
     """指示書7章「地合いフィルタあり・なしの比較」用。regime_by_dateは
-    technicals.market_regime_by_dateの出力(日経平均等)。日付が無い場合は通す
-    (指数側のデータ欠損で機会的に除外しない)。
+    technicals.market_regime_by_dateの出力(日経平均・東証グロース250指数等)。
+    日付が無い場合は通す(指数側のデータ欠損で機会的に除外しない)。
     """
     return [s for s in signals if regime_by_date.get(s.date, "unknown") in allowed or
             regime_by_date.get(s.date, "unknown") == "unknown"]
+
+
+def filter_signals_by_dow_trend(signals: list, bars_by_code: dict[str, list[dict]],
+                                 allowed: tuple[str, ...] = ("uptrend",)) -> list:
+    """ダウ理論(technicals.dow_trend)の追加効果を個別に検証するためのフィルタ
+    (指示書7章)。各銘柄のシグナル日時点までのバーでdow_trendを評価する
+    (シグナル日以降のバーは使わない。未来情報混入防止)。
+    """
+    import technicals as tech
+
+    out = []
+    for sig in signals:
+        bars = bars_by_code.get(sig.code)
+        if not bars:
+            continue
+        dates = [b["date"] for b in bars]
+        try:
+            idx = dates.index(sig.date)
+        except ValueError:
+            continue
+        trend = tech.dow_trend(bars[:idx + 1])
+        if trend in allowed:
+            out.append(sig)
+    return out
 
 
 def split_train_test_by_date(all_dates: list[str], train_fraction: float = 0.7) -> tuple[str, str, str]:
@@ -209,12 +264,16 @@ def buy_and_hold_return_pct(bars_by_code: dict[str, list[dict]], *,
 
 
 def max_drawdown_pct(equity_curve: list[dict]) -> float:
+    """保有中の含み損益を反映したmark-to-market equityでドローダウンを計算する
+    (実装監査で発見: 決済時の確定損益だけでは保有中の最大の振れを見逃す)。
+    """
     peak = float("-inf")
     worst = 0.0
     for point in equity_curve:
-        peak = max(peak, point["equity_jpy"])
+        value = point.get("mark_to_market_equity_jpy", point["equity_jpy"])
+        peak = max(peak, value)
         if peak > 0:
-            worst = max(worst, (peak - point["equity_jpy"]) / peak * 100)
+            worst = max(worst, (peak - value) / peak * 100)
     return worst
 
 
@@ -244,7 +303,8 @@ def compute_metrics(trades: list[Trade], equity_curve: list[dict], *, initial_ca
     losses = [t for t in trades if (t.pnl_jpy or 0) <= 0]
     gross_profit = sum(t.pnl_jpy for t in wins)
     gross_loss = -sum(t.pnl_jpy for t in losses)
-    final_equity = equity_curve[-1]["equity_jpy"] if equity_curve else initial_capital_jpy
+    final_equity = (equity_curve[-1].get("mark_to_market_equity_jpy", equity_curve[-1]["equity_jpy"])
+                    if equity_curve else initial_capital_jpy)
 
     # 実現リスクリワード = 平均利益額 ÷ 平均損失額(絶対値)。勝率とは独立に
     # 「勝った時の大きさ vs 負けた時の大きさ」を見る、指示書6章のリスクリワードと

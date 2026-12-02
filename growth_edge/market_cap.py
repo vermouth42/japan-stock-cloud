@@ -85,17 +85,25 @@ def fetch_one(code: str, timeout: int = 20, max_retries: int = 3, retry_wait_sec
 def fetch_many(codes: list[str], sleep_sec: float = 0.3, *,
                checkpoint_every: int = 20, checkpoint_path: str | None = None,
                max_consecutive_failures: int = 15,
-               previous_snapshots: dict[str, dict] | None = None) -> dict[str, MarketCapSnapshot]:
+               previous_snapshots: dict[str, dict] | None = None,
+               fetch_fn=None) -> dict[str, MarketCapSnapshot]:
     """Ver.8.2: 長時間ハングした実例(8.5時間、進捗保存なしで全て失われた)を踏まえ、
     (1) checkpoint_everyごとに中間結果(previous_snapshotsとの結合済み)を保存し、
     (2) 連続max_consecutive_failures回失敗したら「無理な連続アクセスを避ける」ため
-    早期に中断する。レート制限(持続的なブロック)に対して延々とリトライを続けない。
+    早期に中断する。
+
+    Ver.8.3の補足: 連続失敗の原因をIPブロックと断定しているわけではない
+    (HTTP 500は一般的なサーバーエラーであり、レート制限・一時的な障害・個別ページの
+    不具合など複数の原因が考えられる)。原因を確認するための追加アクセスは
+    「無理な連続アクセスを避ける」方針に反するため行わず、原因不明のまま中断する
+    ことを優先する。fetch_fnはテスト用に注入可能(既定はfetch_one、実際のHTTPアクセス)。
     """
+    fetch_fn = fetch_fn or fetch_one
     results: dict[str, MarketCapSnapshot] = {}
     total = len(codes)
     consecutive_failures = 0
     for i, code in enumerate(codes, start=1):
-        snap = fetch_one(code)
+        snap = fetch_fn(code)
         results[code] = snap
         status = "OK" if snap.market_cap_jpy is not None else f"FAILED({snap.error})"
         print(f"[{i}/{total}] {status} {code}")
@@ -104,8 +112,9 @@ def fetch_many(codes: list[str], sleep_sec: float = 0.3, *,
         if checkpoint_path and i % checkpoint_every == 0:
             _save_checkpoint(results, checkpoint_path, previous_snapshots)
         if consecutive_failures >= max_consecutive_failures:
-            print(f"ABORTING: {consecutive_failures} consecutive failures — "
-                  f"suspected persistent block. Avoiding further continuous access.")
+            print(f"ABORTING after {consecutive_failures} consecutive failures. "
+                  f"Cause not determined (could be rate limiting, a transient error, or "
+                  f"something else) - not probing further to avoid continuous access.")
             break
         time.sleep(sleep_sec)
     if checkpoint_path:
@@ -128,7 +137,15 @@ def _save_checkpoint(results: dict[str, MarketCapSnapshot], path: str,
         "source": "finance.yahoo.co.jp (無料・無登録、今日時点のみ、過去の時価総額ではない)",
         "snapshots": merged,
     }
-    _Path(path).write_text(_json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    # アトミック書込み(Ver.8.3): 直接書込み中にプロセスが落ちると壊れたJSONが残る
+    # (8.5時間ハング事故の再発防止策の一環)。一時ファイルに書いてからos.replaceで
+    # 入れ替えることで、書込みの途中状態が本番ファイルに現れないようにする。
+    import os as _os
+
+    target = _Path(path)
+    tmp_path = target.with_suffix(target.suffix + ".tmp")
+    tmp_path.write_text(_json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    _os.replace(tmp_path, target)
 
 
 def as_market_cap_by_code(snapshots: dict[str, MarketCapSnapshot]) -> dict[str, float]:

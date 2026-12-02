@@ -197,3 +197,30 @@ def load_latest_snapshot(directory: str | Path = UNIVERSES_DIR) -> dict | None:
     if not files:
         return None
     return json.loads(files[-1].read_text(encoding="utf-8"))
+
+
+def build_point_in_time_universe(
+    listed_info_by_date: dict[str, list],  # {"YYYY-MM-DD": [jquants_client.ListedInfo, ...]}
+    *,
+    market_segment_name: str = "グロース",
+) -> dict[str, list[str]]:
+    """過去時点の市場区分・上場廃止を考慮した動的ユニバース(指示書2章「過去時点の
+    時価総額、発行済株式数、市場区分、上場廃止銘柄を考慮した動的ユニバースを設計する」)。
+
+    jquants_client.get_listed_info(as_of_date=...)をデータ源とする前提の変換関数。
+    APIキーが無い現時点では呼び出し元でlisted_info_by_dateを用意できないため、
+    本関数自体はキー取得後に実データを流し込めば動く設計だけを用意する(ダミーデータは
+    使わない、テストでは手動で組み立てたListedInfoのみを使う)。
+
+    各日付について、市場区分がmarket_segment_nameに一致し、かつ上場廃止
+    (is_delisted)でない銘柄コードの一覧を返す。これにより「2024年時点ではグロース
+    市場に在籍していたが、2026年には上場廃止・市場変更していた銘柄」を正しく
+    2024年時点のユニバースに含める(生存者バイアスの解消)ことができる。
+    """
+    out: dict[str, list[str]] = {}
+    for as_of_date, listed_info in listed_info_by_date.items():
+        out[as_of_date] = sorted({
+            info.code for info in listed_info
+            if not info.is_delisted and info.market_code_name == market_segment_name
+        })
+    return out

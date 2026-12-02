@@ -78,5 +78,23 @@ class LiquidityScoreTests(unittest.TestCase):
         self.assertGreater(scores["HIGH"], scores["LOW"])
 
 
+class PointInTimeUniverseTests(unittest.TestCase):
+    def test_excludes_delisted_and_wrong_segment(self):
+        import jquants_client as jq
+
+        listed_info_by_date = {
+            "2024-06-28": [
+                jq.ListedInfo(code="1111", company_name="A", market_code="G",
+                               market_code_name="グロース", is_delisted=False),
+                jq.ListedInfo(code="2222", company_name="B", market_code="P",
+                               market_code_name="プライム", is_delisted=False),
+                jq.ListedInfo(code="3333", company_name="C", market_code="9",
+                               market_code_name="グロース", is_delisted=True),
+            ],
+        }
+        result = uv.build_point_in_time_universe(listed_info_by_date)
+        self.assertEqual(result["2024-06-28"], ["1111"])
+
+
 if __name__ == "__main__":
     unittest.main()

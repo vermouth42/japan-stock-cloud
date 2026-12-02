@@ -54,13 +54,25 @@ class ExecutionModelTests(unittest.TestCase):
         result = em.resolve_same_bar_exit(bar, stop_price=90, target_price=120)
         self.assertEqual(result.exit_price, 90)  # 始値(98)はストップより上なのでストップ価格で約定
 
-    def test_suspected_limit_lock_detects_narrow_range_big_drop(self):
-        bar = {"open": 80, "high": 80, "low": 80, "close": 80}  # 前日比-20%、値幅ゼロ(値が全く動かない)
-        self.assertTrue(em.is_suspected_limit_lock(bar, prior_close=100))
+    def test_suspected_limit_lock_detects_lock_at_official_limit_down_price(self):
+        prior_close = 100.0
+        limit_down = em.limit_down_price(prior_close)  # 公式テーブルに基づく値
+        bar = {"open": limit_down, "high": limit_down, "low": limit_down, "close": limit_down}
+        self.assertTrue(em.is_suspected_limit_lock(bar, prior_close=prior_close))
 
     def test_suspected_limit_lock_not_triggered_on_normal_day(self):
         bar = {"open": 98, "high": 102, "low": 95, "close": 99}
         self.assertFalse(em.is_suspected_limit_lock(bar, prior_close=100))
+
+    def test_price_limit_band_matches_known_tier(self):
+        self.assertEqual(em.price_limit_band(80), 30)
+        self.assertEqual(em.price_limit_band(2500), 500)
+
+    def test_limit_up_and_down_are_symmetric_around_prior_close(self):
+        prior_close = 1000.0
+        band = em.price_limit_band(prior_close)
+        self.assertEqual(em.limit_up_price(prior_close) - prior_close, band)
+        self.assertEqual(prior_close - em.limit_down_price(prior_close), band)
 
 
 if __name__ == "__main__":

@@ -168,6 +168,35 @@ def dow_trend(bars: list[dict], window: int = 3, lookback_points: int = 4) -> st
     return "range"
 
 
+def volatility_contraction_score(bars: list[dict], lookback: int = 60, segments: int = 3) -> float | None:
+    """VCP(Volatility Contraction Pattern)の簡易定量化(Ver.8.3、戦略B4用)。
+    直近lookback営業日をsegments個に分割し、各区間の値幅(高値-安値)%の平均を求める。
+    区間が進むにつれて値幅が単調に縮小していれば「収縮している」とみなし、
+    最初の区間に対する最後の区間の比率(小さいほど収縮が強い)を返す。1.0以上は
+    収縮していない。カップウィズハンドルの正式な形状認識ではなく、値幅収縮という
+    VCPの核となる性質のみを近似した簡略実装(STRATEGY_SPEC.md参照)。
+    """
+    if len(bars) < lookback:
+        return None
+    window = bars[-lookback:]
+    segment_len = lookback // segments
+    if segment_len < 3:
+        return None
+    ranges = []
+    for s in range(segments):
+        segment = window[s * segment_len:(s + 1) * segment_len]
+        closes_seg = [float(b["close"]) for b in segment if float(b["close"]) > 0]
+        if not closes_seg:
+            return None
+        avg_range_pct = sum(
+            (float(b["high"]) - float(b["low"])) / float(b["close"]) * 100 for b in segment
+        ) / len(segment)
+        ranges.append(avg_range_pct)
+    if ranges[0] <= 0:
+        return None
+    return ranges[-1] / ranges[0]
+
+
 def consolidation_range(bars: list[dict], lookback: int) -> dict | None:
     """直近lookback営業日の値幅(高値-安値)÷終値 を「保ち合いの狭さ」として返す。"""
     if len(bars) < lookback:
@@ -198,6 +227,13 @@ def market_regime_by_date(index_bars: list[dict], ma_period: int = 200) -> dict[
         else:
             out[bar["date"]] = "bull" if close_series[i] > ma[i] else "bear"
     return out
+
+
+def daily_vwap_proxy(bar: dict) -> float:
+    """実分足が無いため(高値+安値+終値)/3を日次VWAPの代理値とする。厳密なVWAPでは
+    ないため、これを用いた検証は正式検証とせず探索的検証として扱う(STRATEGY_SPEC.md)。
+    """
+    return (float(bar["high"]) + float(bar["low"]) + float(bar["close"])) / 3
 
 
 def has_upper_wick_rejection(bar: dict, wick_ratio_threshold: float = 0.4) -> bool:

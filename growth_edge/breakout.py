@@ -64,9 +64,16 @@ def detect_breakout_signals(
     stop_mode: str = "atr",  # "atr" | "fixed_pct" | "trailing"(初期ストップはatrと同じ)
     atr_stop_multiple: float = 1.5,
     fixed_stop_pct: float = 8.0,
+    require_vcp: bool = False,
+    vcp_lookback: int = 60,
+    vcp_max_ratio: float = 0.7,
+    require_near_support: bool = False,
+    support_atr_multiple: float = 3.0,
 ) -> list[BreakoutSignal]:
     """1銘柄分のbars(古い→新しい)から、ブレイクアウト・シグナルの日を全て検出する。
     ma_periods=Noneでトレンド整列フィルタを無効化できる(感応度分析用)。
+    require_vcp=Trueで戦略B4(VCP/カップウィズハンドル近似)として、値幅収縮が
+    確認できたブレイクのみに絞り込む(technicals.volatility_contraction_score)。
     """
     min_required = breakout_lookback if ma_periods is None else max(breakout_lookback, max(ma_periods))
     if len(bars) < min_required + 1:
@@ -101,8 +108,26 @@ def detect_breakout_signals(
         if consolidation is not None and consolidation["range_pct"] > consolidation_max_range_pct:
             continue  # 保ち合いになっていない(値幅が広すぎる)
 
+        if require_vcp:
+            vcp_score = tech.volatility_contraction_score(bars[:i], lookback=vcp_lookback)
+            if vcp_score is None or vcp_score > vcp_max_ratio:
+                continue  # 値幅が収縮していない(VCPパターンではない)
+
         entry_price = float(bars[i]["close"])
         atr_value = atr_series[i]
+
+        if require_near_support:
+            # 支持線(直近のスイング安値)からATR*support_atr_multiple以内にあることを
+            # 要求する。遠すぎる(すでに大きく伸びた)ブレイクを除外する(指示書7章
+            # 「支持線」の追加効果検証)。
+            recent_points = tech.swing_points(bars[max(0, i - 120):i + 1], window=3)
+            swing_lows = [p.price for p in recent_points if p.kind == "low"]
+            if not swing_lows or atr_value is None or atr_value <= 0:
+                continue
+            nearest_support = max(low for low in swing_lows if low <= entry_price) \
+                if any(low <= entry_price for low in swing_lows) else min(swing_lows)
+            if (entry_price - nearest_support) > atr_value * support_atr_multiple:
+                continue
         stop_price = _compute_stop(entry_price, atr_value, stop_mode=stop_mode,
                                     atr_stop_multiple=atr_stop_multiple, fixed_stop_pct=fixed_stop_pct)
         if stop_price is None or stop_price >= entry_price:
@@ -114,7 +139,8 @@ def detect_breakout_signals(
             entry_price=entry_price,
             stop_price=stop_price,
             reasons=["new_high_breakout", "ma_trend_aligned" if ma_periods else "no_trend_filter",
-                     "relative_volume_ok", "no_upper_wick_rejection"],
+                     "relative_volume_ok", "no_upper_wick_rejection"]
+            + (["vcp_contraction_ok"] if require_vcp else []),
             relative_volume=rel_vol[i],
             consolidation_range_pct=consolidation["range_pct"] if consolidation else None,
             atr_at_entry=atr_value,
@@ -127,6 +153,7 @@ def detect_pullback_entries(
     breakout_signals: list[BreakoutSignal],
     *,
     pullback_window_sessions: int = 5,
+    pullback_target: str = "ma",  # "ma" | "vwap_proxy"(戦略B5、正式検証済みではない)
     pullback_to_ma_period: int = 20,
     pullback_tolerance_pct: float = 2.0,
     stop_mode: str = "atr",
@@ -134,12 +161,17 @@ def detect_pullback_entries(
     fixed_stop_pct: float = 8.0,
 ) -> list[BreakoutSignal]:
     """ブレイクアウト直後ではなく、ブレイク後pullback_window_sessions日以内に
-    pullback_to_ma_period日移動平均へ押し目を作り、その日が強い反発(終値>始値)で
-    あった場合にエントリーする変種(指示書7章「ブレイク直後と押し目エントリーの比較」)。
+    支持線(移動平均またはVWAP日次近似)へ押し目を作り、その日が強い反発
+    (終値>始値)であった場合にエントリーする変種(指示書7章「ブレイク直後と
+    押し目エントリーの比較」、戦略B5)。
+
+    pullback_target="vwap_proxy"は実分足VWAPではなく(高値+安値+終値)/3の日次近似
+    (technicals.daily_vwap_proxy)を使う。指示書が明示する通り、実分足が無いため
+    これは正式検証済みのVWAP戦略とはしない(探索的検証のみ、STRATEGY_SPEC.md)。
     """
     by_date_index = {b["date"]: i for i, b in enumerate(bars)}
     close_series = tech.closes(bars)
-    ma = tech.sma(close_series, pullback_to_ma_period)
+    ma = tech.sma(close_series, pullback_to_ma_period) if pullback_target == "ma" else None
     atr_series = tech.atr(bars, period=14)
 
     out: list[BreakoutSignal] = []
@@ -149,22 +181,28 @@ def detect_pullback_entries(
             continue
         for j in range(start + 1, min(start + 1 + pullback_window_sessions, len(bars))):
             bar = bars[j]
-            if ma[j] is None:
-                continue
             close_price = float(bar["close"])
-            near_ma = abs(close_price - ma[j]) / ma[j] * 100 <= pullback_tolerance_pct
+            if pullback_target == "vwap_proxy":
+                support_level = tech.daily_vwap_proxy(bar)
+            else:
+                support_level = ma[j] if ma is not None else None
+            if support_level is None or support_level <= 0:
+                continue
+            near_support = abs(close_price - support_level) / support_level * 100 <= pullback_tolerance_pct
             strong_bar = float(bar["close"]) > float(bar["open"])
-            if near_ma and strong_bar:
+            if near_support and strong_bar:
                 atr_value = atr_series[j]
                 stop_price = _compute_stop(close_price, atr_value, stop_mode=stop_mode,
                                             atr_stop_multiple=atr_stop_multiple,
                                             fixed_stop_pct=fixed_stop_pct)
                 if stop_price is None or stop_price >= close_price:
                     continue
+                reason = "pullback_to_vwap_proxy_after_breakout" if pullback_target == "vwap_proxy" \
+                    else "pullback_to_ma_after_breakout"
                 out.append(BreakoutSignal(
                     date=bar["date"], code=bar["code"], entry_price=close_price,
                     stop_price=stop_price,
-                    reasons=["pullback_to_ma_after_breakout"],
+                    reasons=[reason],
                     relative_volume=0.0, consolidation_range_pct=None, atr_at_entry=atr_value,
                 ))
                 break  # 最初の押し目反発だけを採用(1ブレイクにつき最大1エントリー)

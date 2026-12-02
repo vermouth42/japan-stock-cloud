@@ -24,6 +24,7 @@ class RiskConfig:
     forbid_averaging_down: bool = True
     forbid_post_entry_stop_widening: bool = True
     allow_margin: bool = True
+    margin_multiple: float = 3.3  # 制度信用の一般的な最大信用倍率(暫定、DECISION_LOG.md参照)
 
     @classmethod
     def from_config(cls, cfg: dict) -> "RiskConfig":
@@ -42,6 +43,7 @@ class RiskConfig:
             forbid_averaging_down=c.get("forbid_averaging_down", True),
             forbid_post_entry_stop_widening=c.get("forbid_post_entry_stop_widening", True),
             allow_margin=c.get("allow_margin", True),
+            margin_multiple=c.get("margin_multiple", 3.3),
         )
 
 

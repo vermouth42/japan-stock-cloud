@@ -39,6 +39,22 @@ ROW_PATTERN = re.compile(
 
 EARNINGS_KEYWORDS = ("決算短信", "業績予想の修正", "上方修正", "下方修正", "配当予想の修正")
 
+# Ver.8.3追加: タイトルのキーワードだけで判別できる方向性(市場予想比サプライズでは
+# なく、あくまで「会社自身がどちらに修正したか」という会社予想比の方向性の代理指標)。
+# これでも「決算短信」のような方向性不明なタイトルは"unknown"のままであり、
+# 真のサプライズ度(数値)の代わりにはならない(DATA_AUDIT.md参照)。
+UPWARD_KEYWORDS = ("上方修正", "増配", "増額")
+DOWNWARD_KEYWORDS = ("下方修正", "減配", "減額")
+
+
+def classify_direction(title: str) -> str:
+    """タイトルのキーワードから方向性を推定する("up" | "down" | "unknown")。"""
+    if any(k in title for k in DOWNWARD_KEYWORDS):
+        return "down"
+    if any(k in title for k in UPWARD_KEYWORDS):
+        return "up"
+    return "unknown"
+
 
 @dataclass
 class DisclosureEvent:
@@ -49,6 +65,7 @@ class DisclosureEvent:
     company_name: str
     title: str
     is_earnings_related: bool
+    direction: str = "unknown"  # "up" | "down" | "unknown"(classify_directionの結果)
 
 
 def _tdnet_code_to_security_code(tdnet_code: str) -> str | None:
@@ -84,6 +101,7 @@ def fetch_day(yyyymmdd: str, *, max_pages: int = 10, timeout: int = 20) -> list[
                 company_name=name.strip(),
                 title=title.strip(),
                 is_earnings_related=any(k in title for k in EARNINGS_KEYWORDS),
+                direction=classify_direction(title.strip()),
             ))
         if "次へ" not in html and f"pagerLink('I_list_{page + 1:03d}_" not in html:
             break

@@ -1,9 +1,19 @@
-"""モンテカルロシミュレーション(指示書7章)。
+"""モンテカルロシミュレーション(指示書7章、Ver.8.3で取引間の相関・連敗・ギャップリスクを追加)。
 
-実際に発生した取引のPnL列をブートストラップ再抽出し、取引順序が変わった場合の
-資金曲線を多数生成する。これにより「資金100万円から1,000万円への到達確率と期間」
-「資金減少・破綻リスク」を推定する。取引数が極端に少ない場合、結果は参考程度に
-しかならない(trade_count_warningで明示する)。
+実際に発生した取引のPnL列を再抽出し、取引順序が変わった場合の資金曲線を多数生成する。
+これにより「資金100万円から1,000万円への到達確率と期間」「資金減少・破綻リスク」を
+推定する。取引数が極端に少ない場合、結果は参考程度にしかならない
+(trade_count_warningで明示する)。
+
+Ver.8.3の拡張:
+  - block_size>1で連続した取引をブロックごと再抽出する(ブロックブートストラップ)。
+    1取引ずつ完全に独立に抽出する従来方式は、連敗の連鎖(あるトレードの後に同じ
+    銘柄・同じ地合いで損切りが続く等の自己相関)を壊してしまう。ブロック単位で
+    抽出することで、実際に発生した連続した結果のまとまりを保ったまま再抽出する。
+  - gap_risk_prob/gap_risk_extra_loss_multipleで、実際の履行データには含まれない
+    (標本数が少なく発生していない)ギャップダウン・ストップ安による極端な損失を
+    一定確率で追加するストレスシナリオを選択的に適用できる。これは実データの外挿
+    であり「実際に観測された結果」ではないことを明示する。
 """
 from __future__ import annotations
 
@@ -20,6 +30,21 @@ class MonteCarloResult:
     prob_ruin: float  # equityが初期資金のruin_fraction未満に落ちた確率
     worst_drawdown_pct_p95: float
     trade_count_warning: bool
+    block_size: int = 1
+    gap_risk_applied: bool = False
+
+
+def _draw_sequence(trade_pnls_jpy: list[float], n_trades_per_sim: int, block_size: int,
+                    rng: random.Random) -> list[float]:
+    if block_size <= 1:
+        return [rng.choice(trade_pnls_jpy) for _ in range(n_trades_per_sim)]
+    n = len(trade_pnls_jpy)
+    out: list[float] = []
+    while len(out) < n_trades_per_sim:
+        start = rng.randrange(n)
+        block = [trade_pnls_jpy[(start + k) % n] for k in range(block_size)]
+        out.extend(block)
+    return out[:n_trades_per_sim]
 
 
 def run_monte_carlo(
@@ -30,10 +55,20 @@ def run_monte_carlo(
     n_simulations: int = 2000,
     n_trades_per_sim: int | None = None,
     ruin_fraction: float = 0.5,
+    block_size: int = 1,
+    gap_risk_prob: float = 0.0,
+    gap_risk_extra_loss_multiple: float = 2.0,
     seed: int = 42,
 ) -> MonteCarloResult:
+    """block_size: 1なら従来の1取引ずつの独立抽出。2以上なら連続したblock_size件を
+    まとめて抽出し、連敗・地合い依存などの自己相関を一部保持する。
+    gap_risk_prob: 各取引について、この確率でgap_risk_extra_loss_multiple倍の追加損失
+    (ギャップダウン・ストップ安で計画より大きく損をするシナリオ)を適用する
+    ストレステスト。0なら無効(履行データのみに基づく通常のシミュレーション)。
+    """
     if not trade_pnls_jpy:
-        return MonteCarloResult(n_simulations, 0, 0.0, None, 0.0, 0.0, True)
+        return MonteCarloResult(n_simulations, 0, 0.0, None, 0.0, 0.0, True, block_size,
+                                 gap_risk_prob > 0)
 
     rng = random.Random(seed)
     n_trades_per_sim = n_trades_per_sim or len(trade_pnls_jpy)
@@ -48,8 +83,10 @@ def run_monte_carlo(
         peak = equity
         worst_dd = 0.0
         reached_at = None
-        for i in range(n_trades_per_sim):
-            pnl = rng.choice(trade_pnls_jpy)
+        sequence = _draw_sequence(trade_pnls_jpy, n_trades_per_sim, block_size, rng)
+        for i, pnl in enumerate(sequence):
+            if gap_risk_prob > 0 and pnl < 0 and rng.random() < gap_risk_prob:
+                pnl *= gap_risk_extra_loss_multiple  # 損失のみ拡大(ギャップダウン想定)
             equity += pnl
             peak = max(peak, equity)
             if peak > 0:
@@ -77,4 +114,6 @@ def run_monte_carlo(
         prob_ruin=ruin_count / n_simulations,
         worst_drawdown_pct_p95=worst_drawdowns[p95_index],
         trade_count_warning=len(trade_pnls_jpy) < 30,
+        block_size=block_size,
+        gap_risk_applied=gap_risk_prob > 0,
     )

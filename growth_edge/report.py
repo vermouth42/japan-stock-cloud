@@ -156,9 +156,11 @@ def write_outputs(pipeline_result: dict) -> None:
 
     with (ROOT / "equity_curve.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["date", "equity_jpy", "open_positions"])
+        writer.writerow(["date", "equity_jpy", "mark_to_market_equity_jpy", "open_positions"])
         for p in pipeline_result["equity_curve"]:
-            writer.writerow([p["date"], p["equity_jpy"], p["open_positions"]])
+            writer.writerow([p["date"], p["equity_jpy"],
+                              p.get("mark_to_market_equity_jpy", p["equity_jpy"]),
+                              p["open_positions"]])
 
     json_safe = {k: v for k, v in pipeline_result.items() if k not in ("trades", "equity_curve")}
     (ROOT / "backtest_results.json").write_text(
