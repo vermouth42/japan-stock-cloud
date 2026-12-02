@@ -1,10 +1,10 @@
 {
-  "updated_at_jst": "2026-12-01T20:43:46+09:00",
-  "latest_market_date": "2026-12-01",
+  "updated_at_jst": "2026-12-02T21:00:23+09:00",
+  "latest_market_date": "2026-12-02",
   "stocks_total": 100,
   "stocks_success": 100,
   "stocks_failed": 0,
-  "rows": 15928,
+  "rows": 16028,
   "failed": [],
-  "prices_sha256": "b3e80479cd1aacb5914d8d1b4503c1c6155a3f6815f2de6ececf470d06f13d4f"
+  "prices_sha256": "5a6ac7d5b12d2285edd00b6bc46ebfcc3efad23d99eeac75ac191babe5da2210"
 }
