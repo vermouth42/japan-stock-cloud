@@ -97,6 +97,104 @@ def pool_metrics(window_results: list[WindowResult], *, initial_capital_jpy: flo
     return metrics
 
 
+@dataclass
+class TrainTestWindowResult:
+    """Ver.8.4: 学習期間・検証期間を明示したウォークフォワードの1ロール分。
+    train_* はパラメータを選び直すためではなく、指標(MA200等)が十分な履歴を
+    持つことを確認するためだけの期間であり、train期間のトレードはプール統計に
+    含めない。test_*(検証期間)のトレードのみをプールする。
+    """
+    train_start: str
+    train_end: str
+    test_start: str
+    test_end: str
+    test_metrics: dict
+    test_trades: list
+
+
+def generate_train_test_windows(
+    all_dates: list[str], *, train_months: int = 12, test_months: int = 3, expanding: bool = True,
+) -> list[tuple[str, str, str, str]]:
+    """(train_start, train_end, test_start, test_end)のロールを時系列順に生成する。
+    expanding=Trueなら学習期間は開始日を固定して伸び続ける(expanding window)。
+    Falseなら学習期間もtrain_monthsの固定幅でローリングする。次のロールへの移行は
+    test_end(今回の検証期間終了)がそのまま次のロールのtrain_end(学習期間終了)に
+    なる形で明確にする。
+    """
+    if not all_dates:
+        return []
+    start = date_cls.fromisoformat(all_dates[0])
+    end = date_cls.fromisoformat(all_dates[-1])
+    windows = []
+    train_end = start + timedelta(days=30 * train_months)
+    while train_end < end:
+        test_end = min(train_end + timedelta(days=30 * test_months), end)
+        train_start = start if expanding else train_end - timedelta(days=30 * train_months)
+        windows.append((train_start.isoformat(), train_end.isoformat(),
+                        train_end.isoformat(), test_end.isoformat()))
+        train_end = test_end  # 次のロールへの移行: 今回のtest_endが次回のtrain_end
+    return windows
+
+
+def run_train_test_walk_forward(
+    signals: list,
+    bars_by_code: dict[str, list[dict]],
+    *,
+    risk_cfg: rm.RiskConfig,
+    exec_cfg: em.ExecutionConfig | None = None,
+    train_months: int = 12,
+    test_months: int = 3,
+    expanding: bool = True,
+) -> list[TrainTestWindowResult]:
+    """指示書「ウォークフォワードは学習期間、検証期間、パラメータ固定、次の期間への
+    移行を明確化する」への対応。パラメータ(risk_cfg等)はどのロールでも一切変更しない
+    (固定)。これは探索的診断であり、正式な連続運用バックテスト(backtest.run_backtest
+    を全期間に対して1回だけ実行するもの、report.py参照)とは区別する
+    (BACKTEST_REPORT.md参照)。
+    """
+    all_dates = sorted({d for bars in bars_by_code.values() for d in (b["date"] for b in bars)})
+    rolls = generate_train_test_windows(all_dates, train_months=train_months,
+                                         test_months=test_months, expanding=expanding)
+    results = []
+    for train_start, train_end, test_start, test_end in rolls:
+        test_signals = [s for s in signals if test_start <= s.date <= test_end]
+        test_bars = {
+            code: [b for b in bars if test_start <= b["date"] <= test_end]
+            for code, bars in bars_by_code.items()
+        }
+        test_bars = {code: bars for code, bars in test_bars.items() if bars}
+        if not test_bars:
+            continue
+        result = bt.run_backtest(test_signals, test_bars, risk_cfg=risk_cfg, exec_cfg=exec_cfg)
+        metrics = bt.compute_metrics(result.trades, result.equity_curve,
+                                      initial_capital_jpy=risk_cfg.initial_capital_jpy)
+        results.append(TrainTestWindowResult(train_start, train_end, test_start, test_end,
+                                               metrics, result.trades))
+    return results
+
+
+def pool_train_test_metrics(results: list[TrainTestWindowResult], *, initial_capital_jpy: float) -> dict:
+    all_trades = sorted((t for r in results for t in r.test_trades), key=lambda t: t.exit_date or t.entry_date)
+    equity = initial_capital_jpy
+    chained_curve = []
+    for t in all_trades:
+        equity += (t.pnl_jpy or 0.0)
+        chained_curve.append({"date": t.exit_date or t.entry_date, "equity_jpy": equity,
+                               "mark_to_market_equity_jpy": equity})
+    if not chained_curve:
+        chained_curve = [{"date": None, "equity_jpy": initial_capital_jpy,
+                           "mark_to_market_equity_jpy": initial_capital_jpy}]
+    metrics = bt.compute_metrics(all_trades, chained_curve, initial_capital_jpy=initial_capital_jpy)
+    per_roll_dd = [r.test_metrics["max_drawdown_pct"] for r in results if r.test_metrics["trade_count"] > 0]
+    metrics["per_roll_max_drawdown_pct"] = {
+        "avg": sum(per_roll_dd) / len(per_roll_dd) if per_roll_dd else None,
+        "worst": max(per_roll_dd) if per_roll_dd else None,
+    }
+    metrics["rolls_pooled"] = len(results)
+    metrics["methodology"] = "探索的診断(学習/検証ロールをプールしたもの)。正式な連続運用バックテストとは区別する。"
+    return metrics
+
+
 def summarize_consistency(window_results: list[WindowResult]) -> dict:
     with_trades = [w for w in window_results if w.metrics["trade_count"] > 0]
     if not with_trades:

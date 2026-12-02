@@ -25,6 +25,10 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+import env_config
+
+env_config.load_local_env()  # growth_edge/.env (gitignore済み)があれば読み込む
+
 DOCUMENTS_LIST_URL = "https://disclosure.edinet-fsa.go.jp/api/v2/documents.json"
 DOCUMENT_URL = "https://disclosure.edinet-fsa.go.jp/api/v2/documents/{doc_id}"
 

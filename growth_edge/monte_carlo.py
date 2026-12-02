@@ -117,3 +117,84 @@ def run_monte_carlo(
         block_size=block_size,
         gap_risk_applied=gap_risk_prob > 0,
     )
+
+
+def run_monte_carlo_compounding(
+    trade_r_multiples: list[float],
+    *,
+    initial_capital_jpy: float,
+    target_capital_jpy: float,
+    risk_per_trade_pct: float,
+    n_simulations: int = 2000,
+    n_trades_per_sim: int | None = None,
+    ruin_fraction: float = 0.5,
+    block_size: int = 1,
+    gap_risk_prob: float = 0.0,
+    gap_risk_extra_loss_multiple: float = 2.0,
+    seed: int = 42,
+) -> MonteCarloResult:
+    """Ver.8.4追加: 固定円損益の単純加算ではなく、R倍率(各取引のpnl÷planned_risk_jpy)を
+    使った複利モデル。各取引で資産がrisk_per_trade_pct%リスクに晒される前提で、
+    equity *= (1 + r_multiple * risk_per_trade_pct/100) として更新する。
+
+    固定円加算モデルは、資産が増えてもポジションサイズ(円建て)が増えない(=指示書の
+    「1取引2%リスク」という資金に対する相対ルールを反映できない)という問題があった。
+    100万円から1,000万円(10倍)という目標の到達可能性を評価するには、ポジション
+    サイズが資産に追随して複利的に成長するこのモデルの方が実態に近い。
+
+    trade_count_warningは標本不足(30件未満)の場合Trueになる。指示書
+    「標本不足時は信頼できる推定値として報告しない」に従い、呼び出し側は
+    trade_count_warning=Trueの結果を確定的な数値として報告しないこと。
+    """
+    if not trade_r_multiples:
+        return MonteCarloResult(n_simulations, 0, 0.0, None, 0.0, 0.0, True, block_size,
+                                 gap_risk_prob > 0)
+
+    rng = random.Random(seed)
+    n_trades_per_sim = n_trades_per_sim or len(trade_r_multiples)
+
+    reached_count = 0
+    sessions_to_target: list[int] = []
+    ruin_count = 0
+    worst_drawdowns: list[float] = []
+
+    for _ in range(n_simulations):
+        equity = initial_capital_jpy
+        peak = equity
+        worst_dd = 0.0
+        reached_at = None
+        sequence = _draw_sequence(trade_r_multiples, n_trades_per_sim, block_size, rng)
+        for i, r in enumerate(sequence):
+            if gap_risk_prob > 0 and r < 0 and rng.random() < gap_risk_prob:
+                r *= gap_risk_extra_loss_multiple
+            equity *= (1 + r * risk_per_trade_pct / 100)
+            equity = max(equity, 0.0)
+            peak = max(peak, equity)
+            if peak > 0:
+                worst_dd = max(worst_dd, (peak - equity) / peak * 100)
+            if equity <= initial_capital_jpy * ruin_fraction:
+                ruin_count += 1
+                break
+            if reached_at is None and equity >= target_capital_jpy:
+                reached_at = i + 1
+        if reached_at is not None:
+            reached_count += 1
+            sessions_to_target.append(reached_at)
+        worst_drawdowns.append(worst_dd)
+
+    worst_drawdowns.sort()
+    p95_index = min(int(len(worst_drawdowns) * 0.95), len(worst_drawdowns) - 1)
+
+    return MonteCarloResult(
+        n_simulations=n_simulations,
+        n_trades_per_sim=n_trades_per_sim,
+        prob_reach_target=reached_count / n_simulations,
+        median_sessions_to_target=(
+            sorted(sessions_to_target)[len(sessions_to_target) // 2] if sessions_to_target else None
+        ),
+        prob_ruin=ruin_count / n_simulations,
+        worst_drawdown_pct_p95=worst_drawdowns[p95_index],
+        trade_count_warning=len(trade_r_multiples) < 30,
+        block_size=block_size,
+        gap_risk_applied=gap_risk_prob > 0,
+    )

@@ -70,33 +70,41 @@ def resolve_same_bar_exit(bar: dict, stop_price: float, target_price: float,
     return BarExitResult(float(bar["close"]), "none")
 
 
-# 東証の値幅制限(呼値の制限値幅)テーブル。公式規則を基に再構成した(Ver.8.3)。
-# 前日終値がこの価格未満の場合、制限値幅(円)は右側の値。本セッションではライブの
-# 公式文書を直接取得していないため、既知の規則からの再構成であり、公式テーブルの
-# 全価格帯を網羅する保証はない(高価格帯は概算)。実際の取引判断には東証の最新の
-# 公式文書で検証すること(DECISION_LOG.md参照)。
+# 東証の値幅制限(呼値の制限値幅)テーブル。
+#
+# **Ver.8.4で全面訂正**。Ver.8.3は記憶からの再構成版だったが、JPX公式ページ
+# https://www.jpx.co.jp/equities/trading/domestic/06.html から直接取得した
+# 正式な全30段階のテーブル(確認日: 2026-12-03)と照合した結果、最初の2段(100円・
+# 200円未満)以外はほぼ全て誤っていたことが判明した(例: 旧版は700円未満→150円と
+# していたが正しくは100円、15,000円未満→2,000円としていたが正しくは3,000円)。
+# 本テーブルは上記URLの内容をそのまま転記したものであり、再構成ではない。
+# 基準値段が50,000,000円以上の場合は一律で制限値幅1,000,000円(テーブルの最終行、
+# それ以上の価格帯は存在しない。パーセンテージによる外挿ではない)。
 _PRICE_LIMIT_TABLE: list[tuple[float, float]] = [
-    (100, 30), (200, 50), (300, 80), (500, 100), (700, 150), (1_000, 200),
+    (100, 30), (200, 50), (500, 80), (700, 100), (1_000, 150),
     (1_500, 300), (2_000, 400), (3_000, 500), (5_000, 700), (7_000, 1_000),
-    (10_000, 1_500), (15_000, 2_000), (20_000, 3_000), (30_000, 4_000),
-    (50_000, 5_000), (70_000, 7_000), (100_000, 10_000), (150_000, 15_000),
-    (200_000, 20_000), (300_000, 30_000), (500_000, 50_000), (700_000, 70_000),
-    (1_000_000, 100_000), (1_500_000, 150_000), (2_000_000, 200_000),
-    (3_000_000, 300_000), (5_000_000, 500_000), (7_000_000, 700_000),
-    (10_000_000, 1_000_000),
+    (10_000, 1_500), (15_000, 3_000), (20_000, 4_000), (30_000, 5_000),
+    (50_000, 7_000), (70_000, 10_000), (100_000, 15_000), (150_000, 30_000),
+    (200_000, 40_000), (300_000, 50_000), (500_000, 70_000), (700_000, 100_000),
+    (1_000_000, 150_000), (1_500_000, 300_000), (2_000_000, 400_000),
+    (3_000_000, 500_000), (5_000_000, 700_000), (7_000_000, 1_000_000),
+    (10_000_000, 1_500_000), (15_000_000, 3_000_000), (20_000_000, 4_000_000),
+    (30_000_000, 5_000_000), (50_000_000, 7_000_000),
 ]
+_PRICE_LIMIT_TOP_BAND = 10_000_000  # 基準値段50,000,000円以上は一律この値幅
 
 
 def price_limit_band(prior_close: float) -> float:
-    """前日終値から当日の制限値幅(円、上下対称)を返す。テーブル外の高価格帯は
-    最終行の比率(約10%)で概算する。
+    """前日終値(基準値段)から当日の制限値幅(円、上下対称)を返す。
+    JPX公式テーブル(2026-12-03確認、上記URL)に基づく。50,000,000円以上は
+    一律10,000,000円(テーブルの最終行、それ以上の価格帯は存在しない)。
     """
     if prior_close <= 0:
         return 0.0
     for threshold, limit in _PRICE_LIMIT_TABLE:
         if prior_close < threshold:
             return limit
-    return prior_close * 0.10  # テーブル範囲外の超高値格帯の概算
+    return _PRICE_LIMIT_TOP_BAND
 
 
 def limit_down_price(prior_close: float) -> float:
@@ -105,6 +113,70 @@ def limit_down_price(prior_close: float) -> float:
 
 def limit_up_price(prior_close: float) -> float:
     return prior_close + price_limit_band(prior_close)
+
+
+def detect_price_reset_ratio(prior_close: float, today_open: float) -> float | None:
+    """基準値段の変更(株式分割・株式併合・増資等の権利調整)を近似的に検出する
+    (指示書「前日終値と基準値段が異なる場合...株式分割、約定不能を考慮する」)。
+
+    通常の取引では、当日の寄付きは前日終値から値幅制限の範囲内(limit_down_price〜
+    limit_up_price)でしか動けない。その範囲を超えて始値が付いている場合、
+    それは「本当にその値幅を超えて売買が成立した」のではなく、取引所が基準値段
+    自体を権利調整(分割・併合・増資等)で変更したことを示す強いシグナルと判断する
+    (値幅制限を物理的に超えることは通常の売買では起こらないため)。
+
+    実際の権利調整の発表データ(分割比率そのもの)には接続していないため、
+    観測された価格比から比率を逆算する近似であり、金額調整(配当落ち等の小さな
+    調整)を誤検出することがありうる。
+    """
+    if prior_close <= 0 or today_open <= 0:
+        return None
+    band = price_limit_band(prior_close)
+    if abs(today_open - prior_close) <= band:
+        return None  # 値幅制限の範囲内の通常の値動き
+    return today_open / prior_close
+
+
+def is_locked_at_limit(bar: dict, prior_close: float, *, direction: str) -> bool:
+    """当日の高値・安値・終値が全て同じ値幅制限価格に一致している場合、その方向で
+    ストップ高/安のまま張り付いたと判定する(is_suspected_limit_lockの方向別版)。
+    """
+    target_price = limit_up_price(prior_close) if direction == "up" else limit_down_price(prior_close)
+    high, low, close = float(bar["high"]), float(bar["low"]), float(bar["close"])
+    tolerance = max(target_price * 0.002, 0.5)
+    return (abs(high - target_price) <= tolerance and abs(low - target_price) <= tolerance
+            and abs(close - target_price) <= tolerance)
+
+
+def expanded_price_limit_band(bars: list[dict], i: int) -> float:
+    """値幅制限拡大の近似(指示書「値幅制限拡大...を考慮する」)。
+
+    調査で確認した概要(確認日2026-12-03、1次資料未取得・要本人確認): 同一方向で
+    概ね2営業日連続してストップ高/安に張り付いた場合、翌営業日以降の値幅制限が
+    拡大される制度がある(2〜4倍、連続日数により変動)。本実装は正確な倍率表を
+    確認できていないため、「2日連続して同方向に張り付いたら次の日は4倍」という
+    簡略化した規則のみを適用する(2倍・3倍となる中間ケースは区別していない)。
+    実運用前に東証の公式文書(「ストップ高・ストップ安」解説ページまたは業務規程)
+    で正確な規則を確認することを推奨する(NEXT_ACTIONS.md)。
+    """
+    if i < 2:
+        return price_limit_band(float(bars[i - 1]["close"])) if i >= 1 else 0.0
+    prior_close_2 = float(bars[i - 2]["close"]) if i >= 2 else None
+    bar_1, bar_2 = bars[i - 1], bars[i - 2]
+    prior_close_for_1 = float(bars[i - 2]["close"])
+    prior_close_for_2 = float(bars[i - 3]["close"]) if i >= 3 else None
+    base_band = price_limit_band(float(bars[i - 1]["close"]))
+
+    locked_up_1 = is_locked_at_limit(bar_1, prior_close_for_1, direction="up")
+    locked_down_1 = is_locked_at_limit(bar_1, prior_close_for_1, direction="down")
+    if prior_close_for_2 is None:
+        return base_band
+    locked_up_2 = is_locked_at_limit(bar_2, prior_close_for_2, direction="up")
+    locked_down_2 = is_locked_at_limit(bar_2, prior_close_for_2, direction="down")
+
+    if (locked_up_1 and locked_up_2) or (locked_down_1 and locked_down_2):
+        return base_band * 4
+    return base_band
 
 
 def is_suspected_limit_lock(bar: dict, prior_close: float) -> bool:

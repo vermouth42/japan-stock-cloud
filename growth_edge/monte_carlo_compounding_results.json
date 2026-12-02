@@ -1,0 +1,9 @@
+{
+  "note": "標本27件(30件未満)のため信頼できる推定値として報告しない(BACKTEST_REPORT.md参照)。参考値のみ。",
+  "n_trades_sample": 27,
+  "trade_count_warning": true,
+  "prob_reach_target": 0.0,
+  "median_sessions_to_target": null,
+  "prob_ruin": 0.0,
+  "worst_drawdown_pct_p95": 21.082695466321805
+}

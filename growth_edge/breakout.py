@@ -66,14 +66,19 @@ def detect_breakout_signals(
     fixed_stop_pct: float = 8.0,
     require_vcp: bool = False,
     vcp_lookback: int = 60,
-    vcp_max_ratio: float = 0.7,
+    vcp_segments: int = 4,
+    require_vcp_volume: bool = False,
     require_near_support: bool = False,
     support_atr_multiple: float = 3.0,
 ) -> list[BreakoutSignal]:
     """1銘柄分のbars(古い→新しい)から、ブレイクアウト・シグナルの日を全て検出する。
     ma_periods=Noneでトレンド整列フィルタを無効化できる(感応度分析用)。
-    require_vcp=Trueで戦略B4(VCP/カップウィズハンドル近似)として、値幅収縮が
-    確認できたブレイクのみに絞り込む(technicals.volatility_contraction_score)。
+
+    require_vcp=Trueで戦略B4(VCP近似)として、全区間が段階的に値幅収縮している
+    ブレイクのみに絞り込む(technicals.analyze_vcp.is_monotonically_contracting、
+    Ver.8.4で最初と最後だけでなく全区間を確認するよう修正、VCP_VALIDATION_REPORT.md)。
+    require_vcp_volume=Trueを併用すると、値幅だけでなく出来高も段階的に収縮している
+    ことを追加で要求する(VCP+出来高収縮の個別検証用)。
     """
     min_required = breakout_lookback if ma_periods is None else max(breakout_lookback, max(ma_periods))
     if len(bars) < min_required + 1:
@@ -108,10 +113,13 @@ def detect_breakout_signals(
         if consolidation is not None and consolidation["range_pct"] > consolidation_max_range_pct:
             continue  # 保ち合いになっていない(値幅が広すぎる)
 
-        if require_vcp:
-            vcp_score = tech.volatility_contraction_score(bars[:i], lookback=vcp_lookback)
-            if vcp_score is None or vcp_score > vcp_max_ratio:
-                continue  # 値幅が収縮していない(VCPパターンではない)
+        vcp_analysis = None
+        if require_vcp or require_vcp_volume:
+            vcp_analysis = tech.analyze_vcp(bars[:i + 1], lookback=vcp_lookback, segments=vcp_segments)
+            if vcp_analysis is None or not vcp_analysis.is_monotonically_contracting:
+                continue  # 全区間が段階的に値幅収縮していない(VCPパターンではない)
+            if require_vcp_volume and not vcp_analysis.is_volume_contracting:
+                continue  # 出来高が段階的に収縮していない
 
         entry_price = float(bars[i]["close"])
         atr_value = atr_series[i]

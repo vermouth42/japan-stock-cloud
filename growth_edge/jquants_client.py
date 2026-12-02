@@ -23,6 +23,10 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+import env_config
+
+env_config.load_local_env()  # growth_edge/.env (gitignore済み)があれば読み込む
+
 BASE_URL = "https://api.jquants.com/v1"
 
 

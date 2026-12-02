@@ -65,14 +65,50 @@ class ExecutionModelTests(unittest.TestCase):
         self.assertFalse(em.is_suspected_limit_lock(bar, prior_close=100))
 
     def test_price_limit_band_matches_known_tier(self):
-        self.assertEqual(em.price_limit_band(80), 30)
-        self.assertEqual(em.price_limit_band(2500), 500)
+        # JPX公式ページ(2026-12-03確認、jpx.co.jp/equities/trading/domestic/06.html)の
+        # 全30段のテーブルから抜粋して検証する。
+        self.assertEqual(em.price_limit_band(80), 30)      # [0,100): 30円
+        self.assertEqual(em.price_limit_band(450), 80)     # [200,500): 80円
+        self.assertEqual(em.price_limit_band(600), 100)    # [500,700): 100円
+        self.assertEqual(em.price_limit_band(800), 150)    # [700,1000): 150円
+        self.assertEqual(em.price_limit_band(2500), 500)   # [2000,3000): 500円
+        self.assertEqual(em.price_limit_band(8000), 1500)   # [7000,10000): 1500円
+        self.assertEqual(em.price_limit_band(12000), 3000)  # [10000,15000): 3000円
+
+    def test_price_limit_band_top_tier_is_flat_not_percentage(self):
+        self.assertEqual(em.price_limit_band(60_000_000), 10_000_000)
+        self.assertEqual(em.price_limit_band(600_000_000), 10_000_000)  # 上限を超えても一律
 
     def test_limit_up_and_down_are_symmetric_around_prior_close(self):
         prior_close = 1000.0
         band = em.price_limit_band(prior_close)
         self.assertEqual(em.limit_up_price(prior_close) - prior_close, band)
         self.assertEqual(prior_close - em.limit_down_price(prior_close), band)
+
+    def test_detect_price_reset_ratio_flags_stock_split(self):
+        # 前日終値1000円、当日始値480円(値幅制限150円の範囲を大きく超える)
+        # -> 2分割(比率0.5付近)を示唆。
+        ratio = em.detect_price_reset_ratio(1000.0, 480.0)
+        self.assertIsNotNone(ratio)
+        self.assertAlmostEqual(ratio, 0.48)
+
+    def test_detect_price_reset_ratio_none_for_normal_gap(self):
+        # 前日終値1000円、値幅制限150円の範囲内(当日始値900円)は通常の値動き。
+        self.assertIsNone(em.detect_price_reset_ratio(1000.0, 900.0))
+
+    def test_expanded_price_limit_band_quadruples_after_two_consecutive_locks(self):
+        prior_close = 1000.0
+        limit_up = em.limit_up_price(prior_close)
+        bars = [
+            {"high": prior_close, "low": prior_close, "close": prior_close, "open": prior_close},
+            {"high": limit_up, "low": limit_up, "close": limit_up, "open": limit_up},  # day1: 連日ストップ高
+            {"high": em.limit_up_price(limit_up), "low": em.limit_up_price(limit_up),
+             "close": em.limit_up_price(limit_up), "open": em.limit_up_price(limit_up)},  # day2: 連日ストップ高
+            {"high": 0, "low": 0, "close": 0, "open": 0},  # day3: 判定対象(値のみダミー)
+        ]
+        band = em.expanded_price_limit_band(bars, 3)
+        normal_band = em.price_limit_band(float(bars[2]["close"]))
+        self.assertEqual(band, normal_band * 4)
 
 
 if __name__ == "__main__":

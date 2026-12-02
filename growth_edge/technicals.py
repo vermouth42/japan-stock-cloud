@@ -169,12 +169,42 @@ def dow_trend(bars: list[dict], window: int = 3, lookback_points: int = 4) -> st
 
 
 def volatility_contraction_score(bars: list[dict], lookback: int = 60, segments: int = 3) -> float | None:
-    """VCP(Volatility Contraction Pattern)の簡易定量化(Ver.8.3、戦略B4用)。
-    直近lookback営業日をsegments個に分割し、各区間の値幅(高値-安値)%の平均を求める。
-    区間が進むにつれて値幅が単調に縮小していれば「収縮している」とみなし、
-    最初の区間に対する最後の区間の比率(小さいほど収縮が強い)を返す。1.0以上は
-    収縮していない。カップウィズハンドルの正式な形状認識ではなく、値幅収縮という
-    VCPの核となる性質のみを近似した簡略実装(STRATEGY_SPEC.md参照)。
+    """VCP(Volatility Contraction Pattern)の簡易定量化。最初と最後の区間だけを
+    比較する指標(後方互換のため維持)。**Ver.8.4の実装監査で、途中の区間が収縮して
+    いるかを確認していない欠陥が見つかった**(例: 区間2が区間1より値幅が広がって
+    いても、区間3が区間1より狭ければ「収縮」と判定してしまう)。途中区間も含めて
+    判定したい場合はanalyze_vcp()のis_monotonically_contractingを使うこと
+    (VCP_VALIDATION_REPORT.md参照)。
+    """
+    analysis = analyze_vcp(bars, lookback=lookback, segments=segments)
+    if analysis is None:
+        return None
+    return analysis.contraction_ratio
+
+
+@dataclass
+class VcpAnalysis:
+    segment_range_pct: list[float]      # 区間ごとの平均値幅%(古い→新しい順)
+    segment_volume: list[float]         # 区間ごとの平均出来高
+    contraction_ratio: float            # 最終区間÷最初の区間の値幅比(小さいほど収縮)
+    is_monotonically_contracting: bool  # 全区間が前の区間以下(許容誤差付き)か
+    is_volume_contracting: bool         # 出来高も同様に収縮しているか
+    distance_from_n_day_high_pct: float | None  # 直近高値からの現在値の距離%(0=高値そのもの)
+    breakout_volume_ratio: float | None  # 直近日の出来高÷直近25日平均出来高
+
+
+def analyze_vcp(
+    bars: list[dict], *, lookback: int = 60, segments: int = 4,
+    monotonic_tolerance_pct: float = 10.0, high_lookback: int = 252,
+) -> VcpAnalysis | None:
+    """VCPの段階的な値幅収縮・出来高収縮・直近高値からの距離・ブレイク時出来高急増を
+    定量化する(Ver.8.4、指示書「段階的な値幅収縮、出来高収縮、直近高値、支持線、
+    ブレイク時の出来高急増を定量化する」への対応)。
+
+    is_monotonically_contractingは、各区間の値幅%が「直前の区間×(1+許容誤差)」を
+    超えないことを**全ての隣接区間について**確認する(最初と最後だけの比較ではない。
+    Ver.8.3時点の実装不備の修正、VCP_VALIDATION_REPORT.md参照)。許容誤差は日々の
+    ノイズを吸収するための小さな緩み(既定10%)で、厳密な単調減少よりやや緩い。
     """
     if len(bars) < lookback:
         return None
@@ -182,19 +212,51 @@ def volatility_contraction_score(bars: list[dict], lookback: int = 60, segments:
     segment_len = lookback // segments
     if segment_len < 3:
         return None
-    ranges = []
+
+    segment_ranges: list[float] = []
+    segment_volumes: list[float] = []
     for s in range(segments):
         segment = window[s * segment_len:(s + 1) * segment_len]
-        closes_seg = [float(b["close"]) for b in segment if float(b["close"]) > 0]
-        if not closes_seg:
+        range_pcts = [(float(b["high"]) - float(b["low"])) / float(b["close"]) * 100
+                      for b in segment if float(b["close"]) > 0]
+        if not range_pcts:
             return None
-        avg_range_pct = sum(
-            (float(b["high"]) - float(b["low"])) / float(b["close"]) * 100 for b in segment
-        ) / len(segment)
-        ranges.append(avg_range_pct)
-    if ranges[0] <= 0:
+        segment_ranges.append(sum(range_pcts) / len(range_pcts))
+        segment_volumes.append(sum(float(b["volume"]) for b in segment) / len(segment))
+
+    if segment_ranges[0] <= 0:
         return None
-    return ranges[-1] / ranges[0]
+
+    is_monotonic = all(
+        segment_ranges[i + 1] <= segment_ranges[i] * (1 + monotonic_tolerance_pct / 100)
+        for i in range(len(segment_ranges) - 1)
+    )
+    is_volume_monotonic = all(
+        segment_volumes[i + 1] <= segment_volumes[i] * (1 + monotonic_tolerance_pct / 100)
+        for i in range(len(segment_volumes) - 1)
+    )
+
+    distance_from_high = None
+    if len(bars) >= high_lookback:
+        prior_high = max(float(b["high"]) for b in bars[-high_lookback:-1])
+        last_close = float(bars[-1]["close"])
+        if prior_high > 0:
+            distance_from_high = (prior_high - last_close) / prior_high * 100
+
+    breakout_volume_ratio = None
+    rel_vol = relative_volume(bars, lookback=25)
+    if rel_vol and rel_vol[-1] is not None:
+        breakout_volume_ratio = rel_vol[-1]
+
+    return VcpAnalysis(
+        segment_range_pct=segment_ranges,
+        segment_volume=segment_volumes,
+        contraction_ratio=segment_ranges[-1] / segment_ranges[0],
+        is_monotonically_contracting=is_monotonic,
+        is_volume_contracting=is_volume_monotonic,
+        distance_from_n_day_high_pct=distance_from_high,
+        breakout_volume_ratio=breakout_volume_ratio,
+    )
 
 
 def consolidation_range(bars: list[dict], lookback: int) -> dict | None:
