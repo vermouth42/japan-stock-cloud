@@ -97,11 +97,19 @@ def run_backtest(
     current_week_key = None
     halted_for_today = False  # 前日の大引け時点(⑤)で判定し、当日の新規発注(③)に適用する
 
+    last_known_close: dict[str, float] = {}  # 欠損日の評価額を直近有効価格で維持する(指示書対応)
+
+    def _calendar_days_held(entry_date: str, exit_date: str) -> int:
+        # 信用金利は営業日数ではなく実際の経過日数(土日祝日を含む)で計算する(指示書対応)。
+        days = (date_cls.fromisoformat(exit_date) - date_cls.fromisoformat(entry_date)).days
+        return max(days, 1)
+
     def _close_trade(trade: Trade, exit_date: str, exit_price: float, exit_reason: str) -> float:
         sell_price = em.apply_slippage(exit_price, exec_cfg, "sell")
         notional_entry = trade.entry_price * trade.shares
         notional_exit = sell_price * trade.shares
-        interest = (em.margin_interest(notional_entry, max(trade.holding_sessions, 1), exec_cfg)
+        calendar_days = _calendar_days_held(trade.entry_date, exit_date)
+        interest = (em.margin_interest(notional_entry, calendar_days, exec_cfg)
                     if risk_cfg.allow_margin else 0.0)
         fees = em.commission(notional_entry, exec_cfg) + em.commission(notional_exit, exec_cfg) + interest
         pnl = notional_exit - notional_entry - fees
@@ -135,15 +143,14 @@ def run_backtest(
                 continue
             open_price = float(bar["open"])
             prior_bar_for_reset = bar_lookup.get(trade.code, {}).get(prior_date) if prior_date else None
+            prior_close_for_trade = float(prior_bar_for_reset["close"]) if prior_bar_for_reset is not None else None
 
-            if prior_bar_for_reset is not None:
-                reset_ratio = em.detect_price_reset_ratio(float(prior_bar_for_reset["close"]), open_price)
-                if reset_ratio is not None and reset_ratio > 0:
-                    # 株式分割・併合・増資等による基準値段の変更と推定(指示書
-                    # 「前日終値と基準値段が異なる場合...株式分割を考慮する」対応)。
-                    # 価格系の値(エントリー価格・ストップ・目標値)を同じ比率で調整し、
-                    # 株数を逆比例させて建玉の評価額・予定リスク(円)を変えない
-                    # (2分割ならentry/stop/targetが半分、shares(概算)が2倍になる)。
+            if prior_close_for_trade is not None:
+                reset_ratio = em.detect_price_reset_ratio(prior_close_for_trade, open_price)
+                # 株式分割を価格変化だけで確定しない(指示書対応): 典型的な分割・併合比率に
+                # 近い場合のみ分割等とみなす。一致しない極端な跳躍は分割と断定せず、
+                # 通常の(異例に大きい)ギャップとして後続のストップ/目標判定に委ねる。
+                if reset_ratio is not None and reset_ratio > 0 and em.is_plausible_split_ratio(reset_ratio):
                     trade.entry_price *= reset_ratio
                     trade.stop_price *= reset_ratio
                     trade.target_price *= reset_ratio
@@ -151,7 +158,16 @@ def run_backtest(
 
             gapped_through_stop = open_price <= trade.stop_price
             gapped_through_target = open_price >= trade.target_price
-            if gapped_through_stop or gapped_through_target:
+
+            # 寄付きのギャップ決済より前に約定可能性を判定する(指示書対応)。
+            # ストップ安に張り付いて売却できない場合は決済しない(手仕舞いを見送り持ち越す)。
+            # ストップ高に張り付いている場合は売却(利確)は可能なので妨げない。
+            unfillable_sell = (
+                gapped_through_stop and prior_close_for_trade is not None
+                and em.is_suspected_limit_lock(bar, prior_close_for_trade)
+            )
+
+            if (gapped_through_stop or gapped_through_target) and not unfillable_sell:
                 trade.holding_sessions += 1
                 exit_reason = "stop" if gapped_through_stop else "target"
                 pnl = _close_trade(trade, date, open_price, exit_reason)
@@ -162,8 +178,30 @@ def run_backtest(
                 still_open.append(trade)
         open_positions = still_open
 
+        # --- ②': 寄付きで日次・週次損失制限に既に達した場合、新規発注(③)を停止する ---
+        # (指示書「寄付きで日次、週次損失制限に達した場合は新規発注を停止する」対応。
+        # halted_for_todayは前日大引け時点の判定であり、当日②のギャップ決済で生じた
+        # 新たな損失は反映していないため、ここで改めて判定する。)
+        intraday_state = rm.PortfolioState(
+            equity_jpy=equity, peak_equity_jpy=peak_equity,
+            realized_pnl_today_jpy=realized_today, realized_pnl_this_week_jpy=realized_this_week,
+            open_positions=len(open_positions),
+            open_planned_risk_jpy=sum(t.planned_risk_jpy for t in open_positions),
+        )
+        halted_after_gap = rm.check_trading_halt(intraday_state, risk_cfg).halted
+
         # --- ③ 寄付き時点で利用可能な資金・信用余力による新規発注(②までのequityのみ使う) ---
-        if not halted_for_today and prior_date is not None:
+        if not halted_for_today and not halted_after_gap and prior_date is not None:
+            # 含み損益を信用余力とリスク計算に反映する(指示書対応): 既存建玉を
+            # 寄付き時点の始値で評価した未実現損益を加味した資金で新規発注を判断する
+            # (確定していない④以降の損益は含めない。寄付き時点で既に分かる範囲のみ)。
+            unrealized_at_open = 0.0
+            for t in open_positions:
+                bar_open_only = bar_lookup.get(t.code, {}).get(date)
+                if bar_open_only is not None:
+                    unrealized_at_open += (float(bar_open_only["open"]) - t.entry_price) * t.shares
+            equity_for_sizing = equity + unrealized_at_open
+
             open_notional = sum(t.entry_price * t.shares for t in open_positions)
             open_codes = {t.code for t in open_positions}
             total_planned_risk = sum(t.planned_risk_jpy for t in open_positions)
@@ -175,14 +213,20 @@ def run_backtest(
                 bar_today = bar_lookup.get(sig.code, {}).get(date)
                 if bar_today is None:
                     continue
+
+                prior_bar_for_sig = bar_lookup.get(sig.code, {}).get(prior_date)
+                if prior_bar_for_sig is not None and em.is_locked_at_limit(
+                        bar_today, float(prior_bar_for_sig["close"]), direction="up"):
+                    continue  # ストップ高に張り付いて買えない場合は新規約定させない(指示書対応)
+
                 entry_price = em.apply_slippage(float(bar_today["open"]), exec_cfg, "buy")
-                plan = rm.size_position(equity, entry_price, sig.stop_price, risk_cfg, reward_multiple)
+                plan = rm.size_position(equity_for_sizing, entry_price, sig.stop_price, risk_cfg, reward_multiple)
                 if plan.shares <= 0:
                     continue
-                if (total_planned_risk + plan.planned_risk_jpy) > equity * risk_cfg.max_total_planned_risk_pct / 100:
+                if (total_planned_risk + plan.planned_risk_jpy) > equity_for_sizing * risk_cfg.max_total_planned_risk_pct / 100:
                     continue  # 合計予定リスク4%超過を防止
                 new_notional = entry_price * plan.shares
-                if (open_notional + new_notional) > equity * risk_cfg.margin_multiple:
+                if (open_notional + new_notional) > equity_for_sizing * risk_cfg.margin_multiple:
                     continue  # 信用余力超過を防止(約定不能として見送る)
                 open_notional += new_notional
                 total_planned_risk += plan.planned_risk_jpy
@@ -228,12 +272,17 @@ def run_backtest(
         open_positions = still_open
 
         # --- ⑤ 大引け時点のmark-to-market評価 ---
+        # 欠損日(その銘柄のバーが無い日)は直近有効価格を維持する(指示書対応。
+        # 価格が無い=損益ゼロと誤って評価しない)。
         mtm_equity = equity
         for t in open_positions:
             bar_now = bar_lookup.get(t.code, {}).get(date)
-            if bar_now is None:
+            if bar_now is not None:
+                last_known_close[t.code] = float(bar_now["close"])
+            valuation_price = last_known_close.get(t.code)
+            if valuation_price is None:
                 continue
-            unrealized_price_pnl = (float(bar_now["close"]) - t.entry_price) * t.shares
+            unrealized_price_pnl = (valuation_price - t.entry_price) * t.shares
             entry_commission = em.commission(t.entry_price * t.shares, exec_cfg)
             mtm_equity += unrealized_price_pnl - entry_commission
 
@@ -256,13 +305,31 @@ def run_backtest(
         })
 
     # --- ウィンドウ末尾の未決済建玉を消失させない(指示書「境界処理」対応) ---
+    # 約定不能(ストップ安張り付き)な建玉を強制的に約定させない(指示書対応)。
+    # そのような建玉は直近有効価格でのmark-to-market評価(推定)として記録し、
+    # 実際に約定した決済("window_end_mark_to_market")とは異なる理由
+    # ("window_end_unfillable_estimate")を付けて区別する。
     if close_open_positions_at_end and open_positions and all_dates:
         last_date = all_dates[-1]
+        second_last_date = all_dates[-2] if len(all_dates) >= 2 else None
         for trade in open_positions:
             bar_last = bar_lookup.get(trade.code, {}).get(last_date)
-            if bar_last is None:
+            if bar_last is not None:
+                last_known_close[trade.code] = float(bar_last["close"])
+            valuation_price = last_known_close.get(trade.code)
+            if valuation_price is None:
                 continue
-            pnl = _close_trade(trade, last_date, float(bar_last["close"]), "window_end_mark_to_market")
+
+            prior_close_for_last = None
+            if bar_last is not None and second_last_date is not None:
+                prior_bar_last = bar_lookup.get(trade.code, {}).get(second_last_date)
+                if prior_bar_last is not None:
+                    prior_close_for_last = float(prior_bar_last["close"])
+            unfillable = (bar_last is not None and prior_close_for_last is not None
+                          and em.is_suspected_limit_lock(bar_last, prior_close_for_last))
+            exit_reason = "window_end_unfillable_estimate" if unfillable else "window_end_mark_to_market"
+
+            pnl = _close_trade(trade, last_date, valuation_price, exit_reason)
             equity += pnl
             if equity_curve:
                 equity_curve[-1]["equity_jpy"] = equity

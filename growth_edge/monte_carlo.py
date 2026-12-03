@@ -26,12 +26,15 @@ class MonteCarloResult:
     n_simulations: int
     n_trades_per_sim: int
     prob_reach_target: float
-    median_sessions_to_target: float | None
+    median_trades_to_target: float | None  # 取引回数ベース(Ver.8.5で"sessions"から改名、
+    # 営業日数ではないことを明示。モンテカルロは取引単位で抽出しており、各取引の間に
+    # 実際に何営業日かかるかは別途estimated_calendar_days_to_targetで区別する)
     prob_ruin: float  # equityが初期資金のruin_fraction未満に落ちた確率
     worst_drawdown_pct_p95: float
     trade_count_warning: bool
     block_size: int = 1
     gap_risk_applied: bool = False
+    estimated_calendar_days_to_target: float | None = None  # avg_calendar_days_per_trade指定時のみ
 
 
 def _draw_sequence(trade_pnls_jpy: list[float], n_trades_per_sim: int, block_size: int,
@@ -58,6 +61,7 @@ def run_monte_carlo(
     block_size: int = 1,
     gap_risk_prob: float = 0.0,
     gap_risk_extra_loss_multiple: float = 2.0,
+    avg_calendar_days_per_trade: float | None = None,
     seed: int = 42,
 ) -> MonteCarloResult:
     """block_size: 1なら従来の1取引ずつの独立抽出。2以上なら連続したblock_size件を
@@ -65,16 +69,21 @@ def run_monte_carlo(
     gap_risk_prob: 各取引について、この確率でgap_risk_extra_loss_multiple倍の追加損失
     (ギャップダウン・ストップ安で計画より大きく損をするシナリオ)を適用する
     ストレステスト。0なら無効(履行データのみに基づく通常のシミュレーション)。
+
+    avg_calendar_days_per_trade: 指定すると、取引回数ベースの到達期間(median_trades_to_target)
+    を実際の営業日数相当の見積もり(estimated_calendar_days_to_target)に変換する
+    (指示書「モンテカルロの取引回数と実際の営業日数を区別する」対応)。未指定なら
+    変換しない(取引回数のみを報告する)。
     """
     if not trade_pnls_jpy:
         return MonteCarloResult(n_simulations, 0, 0.0, None, 0.0, 0.0, True, block_size,
-                                 gap_risk_prob > 0)
+                                 gap_risk_prob > 0, None)
 
     rng = random.Random(seed)
     n_trades_per_sim = n_trades_per_sim or len(trade_pnls_jpy)
 
     reached_count = 0
-    sessions_to_target: list[int] = []
+    trades_to_target: list[int] = []
     ruin_count = 0
     worst_drawdowns: list[float] = []
 
@@ -98,22 +107,25 @@ def run_monte_carlo(
                 reached_at = i + 1
         if reached_at is not None:
             reached_count += 1
-            sessions_to_target.append(reached_at)
+            trades_to_target.append(reached_at)
         worst_drawdowns.append(worst_dd)
 
     worst_drawdowns.sort()
     p95_index = min(int(len(worst_drawdowns) * 0.95), len(worst_drawdowns) - 1)
+    median_trades = sorted(trades_to_target)[len(trades_to_target) // 2] if trades_to_target else None
 
     return MonteCarloResult(
         n_simulations=n_simulations,
         n_trades_per_sim=n_trades_per_sim,
         prob_reach_target=reached_count / n_simulations,
-        median_sessions_to_target=(
-            sorted(sessions_to_target)[len(sessions_to_target) // 2] if sessions_to_target else None
-        ),
+        median_trades_to_target=median_trades,
         prob_ruin=ruin_count / n_simulations,
         worst_drawdown_pct_p95=worst_drawdowns[p95_index],
         trade_count_warning=len(trade_pnls_jpy) < 30,
+        estimated_calendar_days_to_target=(
+            median_trades * avg_calendar_days_per_trade
+            if median_trades is not None and avg_calendar_days_per_trade is not None else None
+        ),
         block_size=block_size,
         gap_risk_applied=gap_risk_prob > 0,
     )
@@ -131,6 +143,7 @@ def run_monte_carlo_compounding(
     block_size: int = 1,
     gap_risk_prob: float = 0.0,
     gap_risk_extra_loss_multiple: float = 2.0,
+    avg_calendar_days_per_trade: float | None = None,
     seed: int = 42,
 ) -> MonteCarloResult:
     """Ver.8.4追加: 固定円損益の単純加算ではなく、R倍率(各取引のpnl÷planned_risk_jpy)を
@@ -148,13 +161,13 @@ def run_monte_carlo_compounding(
     """
     if not trade_r_multiples:
         return MonteCarloResult(n_simulations, 0, 0.0, None, 0.0, 0.0, True, block_size,
-                                 gap_risk_prob > 0)
+                                 gap_risk_prob > 0, None)
 
     rng = random.Random(seed)
     n_trades_per_sim = n_trades_per_sim or len(trade_r_multiples)
 
     reached_count = 0
-    sessions_to_target: list[int] = []
+    trades_to_target: list[int] = []
     ruin_count = 0
     worst_drawdowns: list[float] = []
 
@@ -179,22 +192,25 @@ def run_monte_carlo_compounding(
                 reached_at = i + 1
         if reached_at is not None:
             reached_count += 1
-            sessions_to_target.append(reached_at)
+            trades_to_target.append(reached_at)
         worst_drawdowns.append(worst_dd)
 
     worst_drawdowns.sort()
     p95_index = min(int(len(worst_drawdowns) * 0.95), len(worst_drawdowns) - 1)
+    median_trades = sorted(trades_to_target)[len(trades_to_target) // 2] if trades_to_target else None
 
     return MonteCarloResult(
         n_simulations=n_simulations,
         n_trades_per_sim=n_trades_per_sim,
         prob_reach_target=reached_count / n_simulations,
-        median_sessions_to_target=(
-            sorted(sessions_to_target)[len(sessions_to_target) // 2] if sessions_to_target else None
-        ),
+        median_trades_to_target=median_trades,
         prob_ruin=ruin_count / n_simulations,
         worst_drawdown_pct_p95=worst_drawdowns[p95_index],
         trade_count_warning=len(trade_r_multiples) < 30,
+        estimated_calendar_days_to_target=(
+            median_trades * avg_calendar_days_per_trade
+            if median_trades is not None and avg_calendar_days_per_trade is not None else None
+        ),
         block_size=block_size,
         gap_risk_applied=gap_risk_prob > 0,
     )

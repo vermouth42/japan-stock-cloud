@@ -1,19 +1,35 @@
-"""J-Quants API 接続テンプレート(Ver.8.3、指示書2章)。
+"""J-Quants API 接続テンプレート(Ver.8.3でv1想定で作成、Ver.8.5でv2に移行)。
 
-**本人のアカウント登録(無料プランでも登録自体は必要)が必要。本セッションでは
-登録していない。** 無料プランの制約(DATA_SOURCE_MATRIX.md、調査で確認済み):
-  - レート制限: 約5リクエスト/分
-  - 直近12週間の実行履(最新データ)が遅延(エンバーゴ)される
-  - 履歴は2年分(有料プランでLight=5年、Standard=10年、Premium=全期間)
+**重要な訂正(Ver.8.5)**: Ver.8.3〜8.4は「メール+パスワード→refreshToken→idToken」
+というv1方式を実装していたが、J-Quants公式サイト(`https://jpx-jquants.com/en/spec/`
+配下、確認日2026-12-04)を直接取得して確認した結果、**現在の公式ドキュメントは
+v2 API(`https://api.jquants.com/v2/...`)のみを説明しており、認証方式も
+`x-api-key`ヘッダーを使う単純な方式に変わっていた**(`/en/spec/migration-v1-v2`
+という移行ガイドページが存在することからも、v1→v2移行が公式に案内されていることを
+確認した)。本バージョンはv2のエンドポイント・認証方式に全面移行した。
 
-**本バックテストにとっては重要な点**: 12週遅延は「過去の確定済みデータ」の取得には
-影響しない(遅延するのは直近分のみ)。つまり無料プランでも、2年より前を除く期間の
-「その時点の市場区分」「上場廃止情報」は`/listed_info`から取得できる可能性が高い
-(date引数で過去の一覧を取得できる設計)。これはuniverse.pyの動的・点時点ユニバース
-構築に直接使える(DATA_SOURCE_MATRIX.md参照)。市場予想(アナリストコンセンサス)は
-J-Quantsのどのプランにも含まれない(確認済み)。
+**未解決**: v1方式(email/password→token)の「J-Quants」と、x-api-key方式の
+エンドポイント群が同一アカウント・同一登録で使えるのか、別契約(「J-Quants Pro」等)
+が必要なのかは、ドキュメントの断片的な記述だけでは確定できなかった。本人が実際に
+APIキーを発行できるか(ダッシュボード`/en/dashboard`にログインして確認)で判断する
+必要がある(API_CONNECTION_REPORT.md参照)。
 
-APIキー(リフレッシュトークン/IDトークン)は環境変数から読む(ハードコード禁止)。
+無料プランの制約(DATA_SOURCE_MATRIX.md・本ファイルのコメント、確認日2026-12-04):
+  - 履歴は約2年分、直近12週間はエンバーゴ(遅延)される
+  - レート制限の詳細は`/en/spec/rate-limits`に記載があるが本セッションでは数値を
+    確定できていない。実際のAPI応答(HTTPステータス429等)で経験的に確認する。
+
+v2で確認したエンドポイント(確認日2026-12-04、`jpx-jquants.com/en/spec/`配下):
+  - `/v2/equities/master`            銘柄マスタ(市場区分等)
+  - `/v2/equities/bars/daily`        日足OHLCV
+  - `/v2/equities/valuation`         バリュエーション(時価総額を含むと推定、未検証)
+  - `/v2/fins/summary`               決算短信サマリー(売上・利益・EPS・会社予想)
+  - `/v2/fins/earnings-date`         決算発表予定日
+  - `/v2/markets/margin-interest`    信用取引残高
+  - `/v2/markets/short-sale-report`  空売り報告
+
+各エンドポイントが無料プランで実際に使えるか(HTTPステータス200か402/403か)は
+本人のAPIキー発行後に実機で確認する(API_CONNECTION_REPORT.md)。
 """
 from __future__ import annotations
 
@@ -27,21 +43,38 @@ import env_config
 
 env_config.load_local_env()  # growth_edge/.env (gitignore済み)があれば読み込む
 
-BASE_URL = "https://api.jquants.com/v1"
+BASE_URL = "https://api.jquants.com/v2"
 
 
 class JQuantsAuthMissing(RuntimeError):
     pass
 
 
-def _id_token() -> str:
-    token = os.environ.get("JQUANTS_ID_TOKEN")
-    if not token:
+def _api_key() -> str:
+    key = os.environ.get("JQUANTS_API_KEY")
+    if not key:
         raise JQuantsAuthMissing(
-            "JQUANTS_ID_TOKEN が設定されていません。無料プランでもアカウント登録(本人操作)が"
-            "必要です。https://jpx-jquants.com/ を参照してください。"
+            "JQUANTS_API_KEY が設定されていません。https://jpx-jquants.com/en/dashboard "
+            "でAPIキーを発行し、growth_edge/setup_credentials.ps1 で設定してください。"
         )
-    return token
+    return key
+
+
+def _get(path: str, params: dict | None = None, *, timeout: int = 20) -> dict:
+    key = _api_key()
+    query = ""
+    if params:
+        query = "?" + "&".join(f"{k}={v}" for k, v in params.items() if v is not None)
+    url = BASE_URL + path + query
+    request = urllib.request.Request(url, headers={"x-api-key": key})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        # ステータスコードを呼び出し側で判定できるよう保持する(API_CONNECTION_REPORT.md用)。
+        raise RuntimeError(f"J-Quants request failed: HTTP {error.code} for {path}") from error
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError(f"J-Quants request failed: {error} for {path}") from error
 
 
 @dataclass
@@ -53,50 +86,50 @@ class ListedInfo:
     is_delisted: bool             # 市場区分コードが廃止を示す場合True
 
 
-def get_listed_info(*, as_of_date: str | None = None, code: str | None = None,
-                     timeout: int = 20) -> list[ListedInfo]:
-    """指定日時点(as_of_date、YYYY-MM-DD)の上場銘柄一覧(市場区分含む)を取得する。
-    as_of_dateを過去日にすれば、その時点の市場区分(点時点データ)が取得できる想定
-    (無料プランでも2年以内かつエンバーゴ対象外の過去日であれば取得可能と推定、
-    実機では未検証)。
-    """
-    token = _id_token()
-    params = []
-    if as_of_date:
-        params.append(f"date={as_of_date}")
-    if code:
-        params.append(f"code={code}")
-    url = BASE_URL + "/listed/info" + ("?" + "&".join(params) if params else "")
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as error:
-        raise RuntimeError(f"J-Quants listed_info request failed: {error}") from error
-
+def get_listed_info(*, as_of_date: str | None = None, code: str | None = None) -> list[ListedInfo]:
+    """銘柄マスタ(/v2/equities/master)。as_of_dateでの点時点取得が可能かは未検証。"""
+    data = _get("/equities/master", {"date": as_of_date, "code": code})
     out = []
-    for item in data.get("info", []):
+    for item in data.get("data", data.get("info", [])):
         market_code = item.get("MarketCode")
         out.append(ListedInfo(
             code=item.get("Code"), company_name=item.get("CompanyName"),
             market_code=market_code, market_code_name=item.get("MarketCodeName"),
-            is_delisted=(market_code == "9"),  # J-Quants: 廃止銘柄は市場区分コード"9"
+            is_delisted=(market_code == "9"),
         ))
     return out
 
 
-def get_financial_statements(code: str, *, timeout: int = 20) -> dict:
-    """fins/statementsから実績・会社予想(修正含む)を取得する。市場コンセンサスは
-    含まれない(常に会社予想ベース)。
+def get_financial_statements(code: str) -> dict:
+    """決算短信サマリー(/v2/fins/summary)。実績・会社予想(修正含む)。
+    市場コンセンサスは含まれない(常に会社予想ベース)。
     """
-    token = _id_token()
-    url = BASE_URL + f"/fins/statements?code={code}"
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as error:
-        raise RuntimeError(f"J-Quants fins/statements request failed: {error}") from error
+    return _get("/fins/summary", {"code": code})
+
+
+def get_earnings_date(code: str | None = None, date: str | None = None) -> dict:
+    """決算発表予定日(/v2/fins/earnings-date、Ver.8.5追加)。"""
+    return _get("/fins/earnings-date", {"code": code, "date": date})
+
+
+def get_daily_quotes(code: str, *, from_date: str | None = None, to_date: str | None = None) -> dict:
+    """日足OHLCV(/v2/equities/bars/daily)。"""
+    return _get("/equities/bars/daily", {"code": code, "from": from_date, "to": to_date})
+
+
+def get_valuation(code: str, *, date: str | None = None) -> dict:
+    """バリュエーション(/v2/equities/valuation、Ver.8.5追加)。時価総額を含むか未検証。"""
+    return _get("/equities/valuation", {"code": code, "date": date})
+
+
+def get_margin_interest(code: str, *, from_date: str | None = None, to_date: str | None = None) -> dict:
+    """信用取引残高(/v2/markets/margin-interest、Ver.8.5追加)。"""
+    return _get("/markets/margin-interest", {"code": code, "from": from_date, "to": to_date})
+
+
+def get_short_sale_report(code: str, *, date: str | None = None) -> dict:
+    """空売り報告(/v2/markets/short-sale-report、Ver.8.5追加)。"""
+    return _get("/markets/short-sale-report", {"code": code, "date": date})
 
 
 if __name__ == "__main__":

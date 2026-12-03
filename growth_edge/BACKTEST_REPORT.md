@@ -1,8 +1,14 @@
-# BACKTEST_REPORT.md — バックテスト結果(Ver.8.4)
+# BACKTEST_REPORT.md — バックテスト結果(Ver.8.4、Ver.8.5で追加監査済み)
 
-最終更新: 2026-12-03。実装監査の詳細はEXECUTION_AUDIT.md、VCPの詳細は
-VCP_VALIDATION_REPORT.md、データ接続の詳細はDATA_CONNECTION_GUIDE.mdを参照。
-本書は結果のサマリーと、検証方法の正式な位置づけを示す。
+最終更新: 2026-12-03(Ver.8.4本体)。実装監査の詳細はEXECUTION_AUDIT.md、Ver.8.5の
+追加監査(約定可能性・値幅制限ロック・含み損益・分割検証・カレンダー日信用金利)は
+BACKTEST_V85_REPORT.md、VCPの詳細はVCP_VALIDATION_REPORT.md、データ接続の詳細は
+DATA_CONNECTION_GUIDE.mdを参照。本書は結果のサマリーと、検証方法の正式な位置づけを示す。
+
+**Ver.8.5追記(2026-12-04)**: 追加監査後の正式な連続運用バックテスト(report.py)を
+再実行した結果、取引数27件・PF1.3556・最大DD10.28%・総利益率9.75%と、下記Ver.8.4の
+数値(PF1.36・DD10.27%・9.76%)から小数点以下の丸めの範囲でしか変化しなかった
+(BACKTEST_V85_REPORT.md 2章)。**暫定採用基準は依然未達のまま。**
 
 ## 0. 検証方法の正式な位置づけ(Ver.8.4で訂正)
 

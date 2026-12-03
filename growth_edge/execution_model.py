@@ -137,6 +137,23 @@ def detect_price_reset_ratio(prior_close: float, today_open: float) -> float | N
     return today_open / prior_close
 
 
+# 典型的な株式分割・併合の比率(指示書「株式分割を価格変化だけで確定しない」対応)。
+# 値幅制限を超える価格跳躍のうち、これらの比率に近いものだけを「分割等による
+# 基準値段変更」として確証を強める。一致しない跳躍(典型的な分割比率ではない)は、
+# 分割と断定せず、通常の(異例に大きい)価格変動として扱う方が安全側である。
+_TYPICAL_SPLIT_RATIOS = (1 / 10, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1 / 1.5,
+                          1.5, 2, 3, 4, 5, 10)
+
+
+def is_plausible_split_ratio(ratio: float, tolerance_pct: float = 3.0) -> bool:
+    """detect_price_reset_ratio()が返した比率が、典型的な分割・併合比率に近いかを
+    確認する(価格跳躍という1つの根拠だけで分割と断定しないための裏付け)。
+    一致しない場合、呼び出し側は「分割の可能性があるが確証が無い」として、
+    より保守的な扱い(通常のギャップ・ストップ安判定に委ねる等)を検討すべきである。
+    """
+    return any(abs(ratio - r) / r * 100 <= tolerance_pct for r in _TYPICAL_SPLIT_RATIOS)
+
+
 def is_locked_at_limit(bar: dict, prior_close: float, *, direction: str) -> bool:
     """当日の高値・安値・終値が全て同じ値幅制限価格に一致している場合、その方向で
     ストップ高/安のまま張り付いたと判定する(is_suspected_limit_lockの方向別版)。

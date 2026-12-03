@@ -144,82 +144,82 @@
   "metrics": {
     "trade_count": 27,
     "win_rate_pct": 44.44444444444444,
-    "profit_factor": 1.3557542770209787,
-    "expectancy_jpy": 3613.7415391007867,
-    "realized_risk_reward": 1.6946928462762232,
-    "avg_r_multiple": 0.2547088729316675,
-    "max_drawdown_pct": 10.270469753206546,
-    "total_return_pct": 9.75710215557206,
+    "profit_factor": 1.3555961280406634,
+    "expectancy_jpy": 3611.581517208346,
+    "realized_risk_reward": 1.6944951600508293,
+    "avg_r_multiple": 0.25457395226583446,
+    "max_drawdown_pct": 10.275863024263272,
+    "total_return_pct": 9.751270096462521,
     "max_losing_streak": 5,
     "avg_holding_sessions": 3.4444444444444446,
-    "total_fees_jpy": 22965.685776812865,
+    "total_fees_jpy": 23024.006367908754,
     "by_year": {
       "2024": {
         "trade_count": 10,
         "win_rate_pct": 60.0,
-        "total_pnl_jpy": 158814.37184851224
+        "total_pnl_jpy": 158755.29707933418
       },
       "2025": {
         "trade_count": 17,
         "win_rate_pct": 35.294117647058826,
-        "total_pnl_jpy": -61243.35029279101
+        "total_pnl_jpy": -61242.596114708824
       }
     },
     "by_month": {
       "2024-02": {
         "trade_count": 1,
         "win_rate_pct": 0.0,
-        "total_pnl_jpy": -2476.1019124520026
+        "total_pnl_jpy": -2489.5941583424133
       },
       "2024-03": {
         "trade_count": 2,
         "win_rate_pct": 50.0,
-        "total_pnl_jpy": 70060.66672516438
+        "total_pnl_jpy": 70112.40334160274
       },
       "2024-04": {
         "trade_count": 1,
         "win_rate_pct": 100.0,
-        "total_pnl_jpy": 7104.922391342512
+        "total_pnl_jpy": 7082.794806411005
       },
       "2024-06": {
         "trade_count": 1,
         "win_rate_pct": 100.0,
-        "total_pnl_jpy": 62765.43896060092
+        "total_pnl_jpy": 62747.03701539544
       },
       "2024-07": {
         "trade_count": 2,
         "win_rate_pct": 50.0,
-        "total_pnl_jpy": -6956.6548634793935
+        "total_pnl_jpy": -7004.5150045752835
       },
       "2024-11": {
         "trade_count": 2,
         "win_rate_pct": 50.0,
-        "total_pnl_jpy": 19135.492726418015
+        "total_pnl_jpy": 19142.12949354131
       },
       "2024-12": {
         "trade_count": 1,
         "win_rate_pct": 100.0,
-        "total_pnl_jpy": 9180.607820917814
+        "total_pnl_jpy": 9165.041585301376
       },
       "2025-02": {
         "trade_count": 4,
         "win_rate_pct": 25.0,
-        "total_pnl_jpy": -13817.164810229959
+        "total_pnl_jpy": -13778.109698243661
       },
       "2025-05": {
         "trade_count": 3,
         "win_rate_pct": 33.33333333333333,
-        "total_pnl_jpy": -31627.188335366358
+        "total_pnl_jpy": -31605.230440503343
       },
       "2025-06": {
         "trade_count": 2,
         "win_rate_pct": 50.0,
-        "total_pnl_jpy": -11150.109746034594
+        "total_pnl_jpy": -11163.669867952402
       },
       "2025-08": {
         "trade_count": 4,
         "win_rate_pct": 75.0,
-        "total_pnl_jpy": 81764.87089521773
+        "total_pnl_jpy": 81679.60352124512
       },
       "2025-09": {
         "trade_count": 2,
@@ -229,12 +229,12 @@
       "2025-10": {
         "trade_count": 1,
         "win_rate_pct": 0.0,
-        "total_pnl_jpy": -16412.29005677208
+        "total_pnl_jpy": -16399.174899922764
       },
       "2025-11": {
         "trade_count": 1,
         "win_rate_pct": 0.0,
-        "total_pnl_jpy": -23238.425619045396
+        "total_pnl_jpy": -23212.972108771424
       }
     }
   },
@@ -323,37 +323,37 @@
       "metrics": {
         "trade_count": 4,
         "win_rate_pct": 50.0,
-        "profit_factor": 5.815129434464939,
-        "expectancy_jpy": 18672.37180101372,
-        "realized_risk_reward": 5.815129434464939,
-        "avg_r_multiple": 1.3951664265321086,
-        "max_drawdown_pct": 1.7491149618959458,
-        "total_return_pct": 7.468948720405484,
+        "profit_factor": 5.81820891269678,
+        "expectancy_jpy": 18676.40099741783,
+        "realized_risk_reward": 5.81820891269678,
+        "avg_r_multiple": 1.395441795894669,
+        "max_drawdown_pct": 1.7472394765326935,
+        "total_return_pct": 7.470560398967145,
         "max_losing_streak": 1,
         "avg_holding_sessions": 4.25,
-        "total_fees_jpy": 2714.1127959452056,
+        "total_fees_jpy": 2697.996010328767,
         "by_year": {
           "2024": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 74689.48720405488
+            "total_pnl_jpy": 74705.60398967132
           }
         },
         "by_month": {
           "2024-02": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -2476.1019124520026
+            "total_pnl_jpy": -2489.5941583424133
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           }
         }
       }
@@ -364,32 +364,32 @@
       "metrics": {
         "trade_count": 3,
         "win_rate_pct": 66.66666666666666,
-        "profit_factor": 3.5721379466093315,
-        "expectancy_jpy": 8009.510592186939,
-        "realized_risk_reward": 1.7860689733046657,
-        "avg_r_multiple": 0.854139224264136,
-        "max_drawdown_pct": 1.9312775769735642,
-        "total_return_pct": 2.402853177656082,
+        "profit_factor": 3.6039589449288374,
+        "expectancy_jpy": 8123.00116770748,
+        "realized_risk_reward": 1.8019794724644187,
+        "avg_r_multiple": 0.8530295281465409,
+        "max_drawdown_pct": 2.1379596039284556,
+        "total_return_pct": 2.4369003503122486,
         "max_losing_streak": 1,
         "avg_holding_sessions": 5.0,
-        "total_fees_jpy": 1647.2790184404757,
+        "total_fees_jpy": 1867.907291878832,
         "by_year": {
           "2024": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 24028.531776560816
+            "total_pnl_jpy": 24369.00350312244
           }
         },
         "by_month": {
           "2024-06": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 31382.71948030046
+            "total_pnl_jpy": 31373.51850769772
           },
           "2024-07": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -7354.187703739644
+            "total_pnl_jpy": -7004.5150045752835
           }
         }
       }
@@ -418,32 +418,32 @@
       "metrics": {
         "trade_count": 3,
         "win_rate_pct": 66.66666666666666,
-        "profit_factor": 1.4937237779569263,
-        "expectancy_jpy": 3104.990361705548,
-        "realized_risk_reward": 0.7468618889784632,
-        "avg_r_multiple": 0.5000948709802374,
-        "max_drawdown_pct": 1.363262874196668,
-        "total_return_pct": 0.9314971085116733,
+        "profit_factor": 1.49444604177256,
+        "expectancy_jpy": 3105.2442683265544,
+        "realized_risk_reward": 0.74722302088628,
+        "avg_r_multiple": 0.49984254181512694,
+        "max_drawdown_pct": 1.3616525543120823,
+        "total_return_pct": 0.9315732804979663,
         "max_losing_streak": 1,
         "avg_holding_sessions": 4.333333333333333,
-        "total_fees_jpy": 1562.6616097377687,
+        "total_fees_jpy": 1561.899889874755,
         "by_year": {
           "2024": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 9314.971085116644
+            "total_pnl_jpy": 9315.732804979663
           }
         },
         "by_month": {
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 134.3632641988297
+            "total_pnl_jpy": 150.69121967828687
           },
           "2024-12": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 9180.607820917814
+            "total_pnl_jpy": 9165.041585301376
           }
         }
       }
@@ -454,27 +454,27 @@
       "metrics": {
         "trade_count": 3,
         "win_rate_pct": 33.33333333333333,
-        "profit_factor": 1.1220103747500683,
-        "expectancy_jpy": 2000.3976130485014,
-        "realized_risk_reward": 2.2440207495001365,
-        "avg_r_multiple": 0.16474683371243604,
-        "max_drawdown_pct": 4.661346011950591,
-        "total_return_pct": 0.600119283914566,
+        "profit_factor": 1.1237880737746428,
+        "expectancy_jpy": 2028.460579486856,
+        "realized_risk_reward": 2.2475761475492857,
+        "avg_r_multiple": 0.16616852060947643,
+        "max_drawdown_pct": 4.658602919799691,
+        "total_return_pct": 0.6085381738460622,
         "max_losing_streak": 2,
         "avg_holding_sessions": 2.6666666666666665,
-        "total_fees_jpy": 3549.2295675524933,
+        "total_fees_jpy": 3465.040668237425,
         "by_year": {
           "2025": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6001.192839145504
+            "total_pnl_jpy": 6085.381738460568
           }
         },
         "by_month": {
           "2025-02": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6001.192839145504
+            "total_pnl_jpy": 6085.381738460568
           }
         }
       }
@@ -485,32 +485,32 @@
       "metrics": {
         "trade_count": 5,
         "win_rate_pct": 40.0,
-        "profit_factor": 0.07406237418566537,
-        "expectancy_jpy": -8784.388972554178,
-        "realized_risk_reward": 0.11109356127849805,
-        "avg_r_multiple": -0.6085075616085582,
-        "max_drawdown_pct": 4.392194486277084,
-        "total_return_pct": -4.392194486277084,
+        "profit_factor": 0.0740317952592237,
+        "expectancy_jpy": -8781.713902896643,
+        "realized_risk_reward": 0.11104769288883554,
+        "avg_r_multiple": -0.6083130645398438,
+        "max_drawdown_pct": 4.390856951448321,
+        "total_return_pct": -4.390856951448321,
         "max_losing_streak": 2,
         "avg_holding_sessions": 3.2,
-        "total_fees_jpy": 3843.789283077706,
+        "total_fees_jpy": 3830.4139347900345,
         "by_year": {
           "2025": {
             "trade_count": 5,
             "win_rate_pct": 40.0,
-            "total_pnl_jpy": -43921.944862770884
+            "total_pnl_jpy": -43908.56951448321
           }
         },
         "by_month": {
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           }
         }
       }
@@ -521,27 +521,27 @@
       "metrics": {
         "trade_count": 6,
         "win_rate_pct": 50.0,
-        "profit_factor": 1.5728080037123802,
-        "expectancy_jpy": 5820.983160927198,
-        "realized_risk_reward": 1.5728080037123802,
-        "avg_r_multiple": 0.48599820400518423,
-        "max_drawdown_pct": 3.9427103019593313,
-        "total_return_pct": 3.4925898965562925,
+        "profit_factor": 1.5715884180612276,
+        "expectancy_jpy": 5808.589501109847,
+        "realized_risk_reward": 1.5715884180612276,
+        "avg_r_multiple": 0.4851530184401238,
+        "max_drawdown_pct": 3.942982444690296,
+        "total_return_pct": 3.4851537006658737,
         "max_losing_streak": 2,
         "avg_holding_sessions": 3.0,
-        "total_fees_jpy": 5320.909389806062,
+        "total_fees_jpy": 5395.271348710171,
         "by_year": {
           "2025": {
             "trade_count": 6,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 34925.89896556319
+            "total_pnl_jpy": 34851.537006659084
           }
         },
         "by_month": {
           "2025-08": {
             "trade_count": 4,
             "win_rate_pct": 75.0,
-            "total_pnl_jpy": 77404.85102056027
+            "total_pnl_jpy": 77330.48906165616
           },
           "2025-09": {
             "trade_count": 2,
@@ -557,32 +557,32 @@
       "metrics": {
         "trade_count": 7,
         "win_rate_pct": 14.285714285714285,
-        "profit_factor": 0.5954552720379117,
-        "expectancy_jpy": -6052.379135426311,
-        "realized_risk_reward": 3.57273163222747,
-        "avg_r_multiple": -0.4068065192725623,
-        "max_drawdown_pct": 6.714434214663774,
-        "total_return_pct": -4.236665394798433,
+        "profit_factor": 0.595782415172327,
+        "expectancy_jpy": -6045.551561295083,
+        "realized_risk_reward": 3.5746944910339615,
+        "avg_r_multiple": -0.40641374228593363,
+        "max_drawdown_pct": 6.71108641815692,
+        "total_return_pct": -4.231886092906562,
         "max_losing_streak": 4,
         "avg_holding_sessions": 1.4285714285714286,
-        "total_fees_jpy": 3228.524082430353,
+        "total_fees_jpy": 3180.731063511751,
         "by_year": {
           "2025": {
             "trade_count": 7,
             "win_rate_pct": 14.285714285714285,
-            "total_pnl_jpy": -42366.65394798418
+            "total_pnl_jpy": -42318.86092906558
           }
         },
         "by_month": {
           "2025-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -16412.29005677208
+            "total_pnl_jpy": -16399.174899922764
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 20.0,
-            "total_pnl_jpy": -8439.554538688275
+            "total_pnl_jpy": -8404.87667661899
           },
           "2025-12": {
             "trade_count": 1,
@@ -599,26 +599,26 @@
         "trade_count": 1,
         "win_rate_pct": 100.0,
         "profit_factor": null,
-        "expectancy_jpy": 11207.998367313727,
+        "expectancy_jpy": 11232.810826217838,
         "realized_risk_reward": null,
-        "avg_r_multiple": 0.9353949981237955,
-        "max_drawdown_pct": 1.1538129456493167,
-        "total_return_pct": 1.120799836731376,
+        "avg_r_multiple": 0.9374657916044354,
+        "max_drawdown_pct": 1.1513875129410371,
+        "total_return_pct": 1.1232810826217874,
         "max_losing_streak": 0,
         "avg_holding_sessions": 5.0,
-        "total_fees_jpy": 788.0097625691319,
+        "total_fees_jpy": 763.1973036650222,
         "by_year": {
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           }
         },
         "by_month": {
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           }
         }
       }
@@ -630,26 +630,26 @@
         "trade_count": 1,
         "win_rate_pct": 0.0,
         "profit_factor": 0.0,
-        "expectancy_jpy": -6076.324767863002,
+        "expectancy_jpy": -6091.6722918356045,
         "realized_risk_reward": null,
-        "avg_r_multiple": -0.5208851322555036,
+        "avg_r_multiple": -0.5222007790254959,
         "max_drawdown_pct": 0.7891360274135111,
-        "total_return_pct": -0.6076324767863028,
+        "total_return_pct": -0.6091672291835654,
         "max_losing_streak": 1,
         "avg_holding_sessions": 5.0,
-        "total_fees_jpy": 474.5247678630137,
+        "total_fees_jpy": 489.87229183561647,
         "by_year": {
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           }
         },
         "by_month": {
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           }
         }
       }
@@ -661,26 +661,26 @@
         "trade_count": 1,
         "win_rate_pct": 0.0,
         "profit_factor": 0.0,
-        "expectancy_jpy": -18828.613934682355,
+        "expectancy_jpy": -18812.459440161805,
         "realized_risk_reward": null,
-        "avg_r_multiple": -1.037664171004257,
-        "max_drawdown_pct": 1.8828613934682332,
-        "total_return_pct": -1.8828613934682332,
+        "avg_r_multiple": -1.0367738802891353,
+        "max_drawdown_pct": 1.8812459440161824,
+        "total_return_pct": -1.8812459440161824,
         "max_losing_streak": 1,
         "avg_holding_sessions": 5.0,
-        "total_fees_jpy": 487.15454380577194,
+        "total_fees_jpy": 471.00004928522395,
         "by_year": {
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         },
         "by_month": {
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         }
       }
@@ -692,26 +692,26 @@
         "trade_count": 2,
         "win_rate_pct": 100.0,
         "profit_factor": null,
-        "expectancy_jpy": 19931.431222726074,
+        "expectancy_jpy": 19901.56577067128,
         "realized_risk_reward": null,
-        "avg_r_multiple": 1.0784906187121126,
-        "max_drawdown_pct": 1.3721452547665416,
-        "total_return_pct": 3.986286244545213,
+        "avg_r_multiple": 1.0768976266143668,
+        "max_drawdown_pct": 1.3756090233719374,
+        "total_return_pct": 3.9803131541342593,
         "max_losing_streak": 0,
         "avg_holding_sessions": 5.0,
-        "total_fees_jpy": 1909.7375545479451,
+        "total_fees_jpy": 1969.468458657534,
         "by_year": {
           "2026": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 39862.86244545215
+            "total_pnl_jpy": 39803.13154134256
           }
         },
         "by_month": {
           "2026-11": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 39862.86244545215
+            "total_pnl_jpy": 39803.13154134256
           }
         }
       }
@@ -721,27 +721,28 @@
     "n_simulations": 2000,
     "n_trades_per_sim": 27,
     "prob_reach_target": 0.0,
-    "median_sessions_to_target": null,
+    "median_trades_to_target": null,
     "prob_ruin": 0.0,
-    "worst_drawdown_pct_p95": 21.53480144447458,
+    "worst_drawdown_pct_p95": 21.540664232247828,
     "trade_count_warning": true,
     "block_size": 1,
-    "gap_risk_applied": false
+    "gap_risk_applied": false,
+    "estimated_calendar_days_to_target": null
   },
   "adoption_check": {
     "profit_factor_min": {
       "required": 1.5,
-      "actual": 1.3557542770209787,
+      "actual": 1.3555961280406634,
       "pass": false
     },
     "realized_risk_reward_min": {
       "required": 2.0,
-      "actual": 1.6946928462762232,
+      "actual": 1.6944951600508293,
       "pass": false
     },
     "max_drawdown_pct_max": {
       "required": 10.0,
-      "actual": 10.270469753206546,
+      "actual": 10.275863024263272,
       "pass": false
     },
     "trades_per_strategy_target": {
@@ -778,1561 +779,1561 @@
     {
       "date": "2025-11-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-11-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2025-12-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-01-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-02-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-03-31",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-04-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-05-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-06-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-07-31",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-08-31",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-03",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-09-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-07",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-08",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-14",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-15",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-21",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-22",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-23",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-28",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-29",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-10-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-02",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-04",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-05",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-06",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-09",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-10",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-11",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-12",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-13",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-16",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-17",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-18",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-19",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-20",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-24",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-25",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-26",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-27",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-11-30",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     },
     {
       "date": "2026-12-01",
       "reasons": [
-        "drawdown 10.27% >= stop 10.0%"
+        "drawdown 10.28% >= stop 10.0%"
       ]
     }
   ]

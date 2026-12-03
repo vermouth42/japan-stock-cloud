@@ -221,7 +221,7 @@ def render_report_md(r: dict) -> str:
         "## モンテカルロシミュレーション",
         f"- シミュレーション回数: {mcr['n_simulations']}",
         f"- 100万円→1,000万円 到達確率: {_fmt_pct(mcr['prob_reach_target'] * 100)}",
-        f"- 到達までの平均取引数(中央値): {_fmt(mcr['median_sessions_to_target'])}",
+        f"- 到達までの取引数(中央値、営業日数ではない): {_fmt(mcr['median_trades_to_target'])}",
         f"- 破綻(初期資金の50%以下)確率: {_fmt_pct(mcr['prob_ruin'] * 100)}",
         f"- 最大ドローダウン(95パーセンタイル): {_fmt_pct(mcr['worst_drawdown_pct_p95'])}",
     ]

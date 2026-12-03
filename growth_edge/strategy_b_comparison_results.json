@@ -5,107 +5,107 @@
       "halt_enabled_pooled": {
         "trade_count": 69,
         "win_rate_pct": 42.028985507246375,
-        "profit_factor": 1.0047741750620502,
-        "expectancy_jpy": 44.22488910262177,
-        "realized_risk_reward": 1.38589541387869,
-        "avg_r_multiple": 0.06036949971164406,
-        "max_drawdown_pct": 15.518828514711789,
-        "total_return_pct": 0.30515173480806407,
+        "profit_factor": 1.0115337180497082,
+        "expectancy_jpy": 106.13802211902494,
+        "realized_risk_reward": 1.3952189214478732,
+        "avg_r_multiple": 0.06006796472647238,
+        "max_drawdown_pct": 15.145789699771347,
+        "total_return_pct": 0.7323523526213015,
         "max_losing_streak": 10,
         "avg_holding_sessions": 3.4927536231884058,
-        "total_fees_jpy": 49582.621525338494,
+        "total_fees_jpy": 49834.025726321175,
         "by_year": {
           "2024": {
             "trade_count": 27,
             "win_rate_pct": 48.148148148148145,
-            "total_pnl_jpy": 39188.67886979249
+            "total_pnl_jpy": 39439.42791536097
           },
           "2025": {
             "trade_count": 30,
             "win_rate_pct": 36.666666666666664,
-            "total_pnl_jpy": -53708.933253303185
+            "total_pnl_jpy": -49728.23581800012
           },
           "2026": {
             "trade_count": 12,
             "win_rate_pct": 41.66666666666667,
-            "total_pnl_jpy": 17571.771731591598
+            "total_pnl_jpy": 17612.33142885187
           }
         },
         "by_month": {
           "2024-01": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -15667.02389800794
+            "total_pnl_jpy": -15786.808117357257
           },
           "2024-02": {
             "trade_count": 3,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -38771.40782435535
+            "total_pnl_jpy": -38764.87664216357
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 14628.628863917327
+            "total_pnl_jpy": 14621.509422821435
           },
           "2024-07": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -2175.8500365499494
+            "total_pnl_jpy": -1894.603914782847
           },
           "2024-08": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 44872.16789675349
+            "total_pnl_jpy": 44876.39129401377
           },
           "2024-09": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18464.306507429093
+            "total_pnl_jpy": -18428.219086196215
           },
           "2024-11": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 21633.55426894551
+            "total_pnl_jpy": 21674.20446757565
           },
           "2024-12": {
             "trade_count": 4,
             "win_rate_pct": 25.0,
-            "total_pnl_jpy": -44032.67300998839
+            "total_pnl_jpy": -44053.367656563736
           },
           "2025-01": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 42588.99747501236
+            "total_pnl_jpy": 42531.20103768359
           },
           "2025-02": {
             "trade_count": 5,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -77411.37013291514
+            "total_pnl_jpy": -77523.83945457643
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 5,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 137893.2324295071
+            "total_pnl_jpy": 137775.30160279476
           },
           "2025-09": {
             "trade_count": 2,
@@ -115,154 +115,154 @@
           "2025-10": {
             "trade_count": 6,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6617.473637277752
+            "total_pnl_jpy": 10852.29263495257
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -76996.3697444173
+            "total_pnl_jpy": -76975.67006937432
           },
           "2026-01": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -20551.518087338827
+            "total_pnl_jpy": -20528.13856679088
           },
           "2026-02": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 23770.156962378293
+            "total_pnl_jpy": 23741.02306306322
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-05": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -11633.115697149706
+            "total_pnl_jpy": -11613.884156053817
           },
           "2026-10": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 13794.106419705935
+            "total_pnl_jpy": 13838.829179979904
           },
           "2026-11": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 18268.46690185891
+            "total_pnl_jpy": 18266.174200489044
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 4.242939621980324,
-          "worst": 11.330573772849794
+          "avg": 4.259507841367467,
+          "worst": 11.324520990893443
         },
         "windows_pooled": 16
       },
       "halt_disabled_diagnostic_pooled": {
         "trade_count": 73,
         "win_rate_pct": 42.465753424657535,
-        "profit_factor": 1.0699482168023733,
-        "expectancy_jpy": 640.1269684977684,
-        "realized_risk_reward": 1.449607261474183,
-        "avg_r_multiple": 0.08564366315873279,
-        "max_drawdown_pct": 12.399557269102967,
-        "total_return_pct": 4.672926870033681,
+        "profit_factor": 1.0751899540362262,
+        "expectancy_jpy": 683.7430534110906,
+        "realized_risk_reward": 1.4567089699845646,
+        "avg_r_multiple": 0.08537030573374639,
+        "max_drawdown_pct": 12.026460020616318,
+        "total_return_pct": 4.991324289900949,
         "max_losing_streak": 9,
         "avg_holding_sessions": 3.452054794520548,
-        "total_fees_jpy": 51844.28112900233,
+        "total_fees_jpy": 52081.48708063878,
         "by_year": {
           "2024": {
             "trade_count": 27,
             "win_rate_pct": 48.148148148148145,
-            "total_pnl_jpy": 39188.67886979249
+            "total_pnl_jpy": 39439.42791536097
           },
           "2025": {
             "trade_count": 34,
             "win_rate_pct": 38.23529411764706,
-            "total_pnl_jpy": -10031.18190104699
+            "total_pnl_jpy": -7138.516445203222
           },
           "2026": {
             "trade_count": 12,
             "win_rate_pct": 41.66666666666667,
-            "total_pnl_jpy": 17571.771731591598
+            "total_pnl_jpy": 17612.33142885187
           }
         },
         "by_month": {
           "2024-01": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -15667.02389800794
+            "total_pnl_jpy": -15786.808117357257
           },
           "2024-02": {
             "trade_count": 3,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -38771.40782435535
+            "total_pnl_jpy": -38764.87664216357
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 14628.628863917327
+            "total_pnl_jpy": 14621.509422821435
           },
           "2024-07": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -2175.8500365499494
+            "total_pnl_jpy": -1894.603914782847
           },
           "2024-08": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 44872.16789675349
+            "total_pnl_jpy": 44876.39129401377
           },
           "2024-09": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18464.306507429093
+            "total_pnl_jpy": -18428.219086196215
           },
           "2024-11": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 21633.55426894551
+            "total_pnl_jpy": 21674.20446757565
           },
           "2024-12": {
             "trade_count": 4,
             "win_rate_pct": 25.0,
-            "total_pnl_jpy": -44032.67300998839
+            "total_pnl_jpy": -44053.367656563736
           },
           "2025-01": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 42588.99747501236
+            "total_pnl_jpy": 42531.20103768359
           },
           "2025-02": {
             "trade_count": 5,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -77411.37013291514
+            "total_pnl_jpy": -77523.83945457643
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 5,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 137893.2324295071
+            "total_pnl_jpy": 137775.30160279476
           },
           "2025-09": {
             "trade_count": 2,
@@ -272,52 +272,52 @@
           "2025-10": {
             "trade_count": 6,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6617.473637277752
+            "total_pnl_jpy": 10852.29263495257
           },
           "2025-11": {
             "trade_count": 7,
             "win_rate_pct": 28.57142857142857,
-            "total_pnl_jpy": -4435.085701141814
+            "total_pnl_jpy": -5523.746161722525
           },
           "2025-12": {
             "trade_count": 2,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -28883.532691019285
+            "total_pnl_jpy": -28862.2045348549
           },
           "2026-01": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -20551.518087338827
+            "total_pnl_jpy": -20528.13856679088
           },
           "2026-02": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 23770.156962378293
+            "total_pnl_jpy": 23741.02306306322
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-05": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -11633.115697149706
+            "total_pnl_jpy": -11613.884156053817
           },
           "2026-10": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 13794.106419705935
+            "total_pnl_jpy": 13838.829179979904
           },
           "2026-11": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 18268.46690185891
+            "total_pnl_jpy": 18266.174200489044
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 4.343949426480323,
-          "worst": 12.643701231349796
+          "avg": 4.360517645867469,
+          "worst": 12.637648449393444
         },
         "windows_pooled": 16
       }
@@ -327,107 +327,107 @@
       "halt_enabled_pooled": {
         "trade_count": 60,
         "win_rate_pct": 38.333333333333336,
-        "profit_factor": 0.8399302963534945,
-        "expectancy_jpy": -1660.7753344896707,
-        "realized_risk_reward": 1.3511922158730127,
-        "avg_r_multiple": -0.01700798573770403,
-        "max_drawdown_pct": 21.05834648570088,
-        "total_return_pct": -9.964652006938007,
+        "profit_factor": 0.8402196853411489,
+        "expectancy_jpy": -1657.5147977789454,
+        "realized_risk_reward": 1.3516577546792397,
+        "avg_r_multiple": -0.017271263430145924,
+        "max_drawdown_pct": 21.061613301011676,
+        "total_return_pct": -9.945088786673685,
         "max_losing_streak": 9,
         "avg_holding_sessions": 3.35,
-        "total_fees_jpy": 42279.94180129374,
+        "total_fees_jpy": 42645.4095986502,
         "by_year": {
           "2024": {
             "trade_count": 23,
             "win_rate_pct": 47.82608695652174,
-            "total_pnl_jpy": 25938.274772881214
+            "total_pnl_jpy": 26199.15997187435
           },
           "2025": {
             "trade_count": 29,
             "win_rate_pct": 27.586206896551722,
-            "total_pnl_jpy": -170223.77537080762
+            "total_pnl_jpy": -170303.06362126683
           },
           "2026": {
             "trade_count": 8,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 44638.98052854617
+            "total_pnl_jpy": 44653.015782655755
           }
         },
         "by_month": {
           "2024-01": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -15667.02389800794
+            "total_pnl_jpy": -15786.808117357257
           },
           "2024-02": {
             "trade_count": 3,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -38771.40782435535
+            "total_pnl_jpy": -38764.87664216357
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 14628.628863917327
+            "total_pnl_jpy": 14621.509422821435
           },
           "2024-07": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -26954.632263566527
+            "total_pnl_jpy": -26628.15054042956
           },
           "2024-08": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 44872.16789675349
+            "total_pnl_jpy": 44876.39129401377
           },
           "2024-09": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18464.306507429093
+            "total_pnl_jpy": -18428.219086196215
           },
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 134.3632641988297
+            "total_pnl_jpy": 150.69121967828687
           },
           "2024-12": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11005.103875136412
+            "total_pnl_jpy": -11036.575726506271
           },
           "2025-01": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 41537.3022929781
+            "total_pnl_jpy": 41505.80781626577
           },
           "2025-02": {
             "trade_count": 5,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -99415.2709779242
+            "total_pnl_jpy": -99472.09452552693
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 5,
             "win_rate_pct": 80.0,
-            "total_pnl_jpy": 89899.95169562881
+            "total_pnl_jpy": 89800.0230997384
           },
           "2025-09": {
             "trade_count": 2,
@@ -437,149 +437,149 @@
           "2025-10": {
             "trade_count": 4,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -78144.43737883461
+            "total_pnl_jpy": -78104.60923431406
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 20.0,
-            "total_pnl_jpy": -8816.891393868491
+            "total_pnl_jpy": -8782.46467309482
           },
           "2025-12": {
             "trade_count": 2,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -28883.532691019285
+            "total_pnl_jpy": -28862.2045348549
           },
           "2026-02": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -1947.3693781559978
+            "total_pnl_jpy": -1960.4166589779143
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-10": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 34394.207772706264
+            "total_pnl_jpy": 34438.93053298023
           },
           "2026-11": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 18268.46690185891
+            "total_pnl_jpy": 18266.174200489044
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 4.267366906534121,
-          "worst": 10.518115444124883
+          "avg": 4.28348600121931,
+          "worst": 10.523761418304533
         },
         "windows_pooled": 16
       },
       "halt_disabled_diagnostic_pooled": {
         "trade_count": 60,
         "win_rate_pct": 38.333333333333336,
-        "profit_factor": 0.8399302963534945,
-        "expectancy_jpy": -1660.7753344896707,
-        "realized_risk_reward": 1.3511922158730127,
-        "avg_r_multiple": -0.01700798573770403,
-        "max_drawdown_pct": 21.05834648570088,
-        "total_return_pct": -9.964652006938007,
+        "profit_factor": 0.8402196853411489,
+        "expectancy_jpy": -1657.5147977789454,
+        "realized_risk_reward": 1.3516577546792397,
+        "avg_r_multiple": -0.017271263430145924,
+        "max_drawdown_pct": 21.061613301011676,
+        "total_return_pct": -9.945088786673685,
         "max_losing_streak": 9,
         "avg_holding_sessions": 3.35,
-        "total_fees_jpy": 42279.94180129374,
+        "total_fees_jpy": 42645.4095986502,
         "by_year": {
           "2024": {
             "trade_count": 23,
             "win_rate_pct": 47.82608695652174,
-            "total_pnl_jpy": 25938.274772881214
+            "total_pnl_jpy": 26199.15997187435
           },
           "2025": {
             "trade_count": 29,
             "win_rate_pct": 27.586206896551722,
-            "total_pnl_jpy": -170223.77537080762
+            "total_pnl_jpy": -170303.06362126683
           },
           "2026": {
             "trade_count": 8,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 44638.98052854617
+            "total_pnl_jpy": 44653.015782655755
           }
         },
         "by_month": {
           "2024-01": {
             "trade_count": 4,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -15667.02389800794
+            "total_pnl_jpy": -15786.808117357257
           },
           "2024-02": {
             "trade_count": 3,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -38771.40782435535
+            "total_pnl_jpy": -38764.87664216357
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 14628.628863917327
+            "total_pnl_jpy": 14621.509422821435
           },
           "2024-07": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -26954.632263566527
+            "total_pnl_jpy": -26628.15054042956
           },
           "2024-08": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 44872.16789675349
+            "total_pnl_jpy": 44876.39129401377
           },
           "2024-09": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18464.306507429093
+            "total_pnl_jpy": -18428.219086196215
           },
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 134.3632641988297
+            "total_pnl_jpy": 150.69121967828687
           },
           "2024-12": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11005.103875136412
+            "total_pnl_jpy": -11036.575726506271
           },
           "2025-01": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 41537.3022929781
+            "total_pnl_jpy": 41505.80781626577
           },
           "2025-02": {
             "trade_count": 5,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -99415.2709779242
+            "total_pnl_jpy": -99472.09452552693
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 5,
             "win_rate_pct": 80.0,
-            "total_pnl_jpy": 89899.95169562881
+            "total_pnl_jpy": 89800.0230997384
           },
           "2025-09": {
             "trade_count": 2,
@@ -589,42 +589,42 @@
           "2025-10": {
             "trade_count": 4,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -78144.43737883461
+            "total_pnl_jpy": -78104.60923431406
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 20.0,
-            "total_pnl_jpy": -8816.891393868491
+            "total_pnl_jpy": -8782.46467309482
           },
           "2025-12": {
             "trade_count": 2,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -28883.532691019285
+            "total_pnl_jpy": -28862.2045348549
           },
           "2026-02": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -1947.3693781559978
+            "total_pnl_jpy": -1960.4166589779143
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-10": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 34394.207772706264
+            "total_pnl_jpy": 34438.93053298023
           },
           "2026-11": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 18268.46690185891
+            "total_pnl_jpy": 18266.174200489044
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 4.267366906534121,
-          "worst": 10.518115444124883
+          "avg": 4.28348600121931,
+          "worst": 10.523761418304533
         },
         "windows_pooled": 16
       }
@@ -634,87 +634,87 @@
       "halt_enabled_pooled": {
         "trade_count": 36,
         "win_rate_pct": 44.44444444444444,
-        "profit_factor": 1.2684348418099216,
-        "expectancy_jpy": 2467.7056991640693,
-        "realized_risk_reward": 1.585543552262402,
-        "avg_r_multiple": 0.24159003351020836,
-        "max_drawdown_pct": 10.77408393989656,
-        "total_return_pct": 8.883740516990587,
+        "profit_factor": 1.2697014888100364,
+        "expectancy_jpy": 2478.6566454140907,
+        "realized_risk_reward": 1.5871268610125455,
+        "avg_r_multiple": 0.24154533146529542,
+        "max_drawdown_pct": 10.770347301491382,
+        "total_return_pct": 8.923163923490723,
         "max_losing_streak": 6,
         "avg_holding_sessions": 3.388888888888889,
-        "total_fees_jpy": 25525.932375775927,
+        "total_fees_jpy": 25692.79831077513,
         "by_year": {
           "2024": {
             "trade_count": 10,
             "win_rate_pct": 60.0,
-            "total_pnl_jpy": 108032.99006573235
+            "total_pnl_jpy": 108390.34029777342
           },
           "2025": {
             "trade_count": 21,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -45361.50700604636
+            "total_pnl_jpy": -45290.51169842914
           },
           "2026": {
             "trade_count": 5,
             "win_rate_pct": 60.0,
-            "total_pnl_jpy": 26165.92211022052
+            "total_pnl_jpy": 26131.810635562986
           }
         },
         "by_month": {
           "2024-02": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -2476.1019124520026
+            "total_pnl_jpy": -2489.5941583424133
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 31382.71948030046
+            "total_pnl_jpy": 31373.51850769772
           },
           "2024-07": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -7354.187703739644
+            "total_pnl_jpy": -7004.5150045752835
           },
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 134.3632641988297
+            "total_pnl_jpy": 150.69121967828687
           },
           "2024-12": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 9180.607820917814
+            "total_pnl_jpy": 9165.041585301376
           },
           "2025-02": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6001.192839145504
+            "total_pnl_jpy": 6085.381738460568
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 4,
             "win_rate_pct": 75.0,
-            "total_pnl_jpy": 77404.85102056027
+            "total_pnl_jpy": 77330.48906165616
           },
           "2025-09": {
             "trade_count": 2,
@@ -724,12 +724,12 @@
           "2025-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -16412.29005677208
+            "total_pnl_jpy": -16399.174899922764
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 20.0,
-            "total_pnl_jpy": -8439.554538688275
+            "total_pnl_jpy": -8404.87667661899
           },
           "2025-12": {
             "trade_count": 1,
@@ -739,114 +739,114 @@
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           },
           "2026-11": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 39862.86244545215
+            "total_pnl_jpy": 39803.13154134256
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 2.7229360044740507,
-          "worst": 6.714434214663774
+          "avg": 2.7407053524191936,
+          "worst": 6.71108641815692
         },
         "windows_pooled": 16
       },
       "halt_disabled_diagnostic_pooled": {
         "trade_count": 36,
         "win_rate_pct": 44.44444444444444,
-        "profit_factor": 1.2684348418099216,
-        "expectancy_jpy": 2467.7056991640693,
-        "realized_risk_reward": 1.585543552262402,
-        "avg_r_multiple": 0.24159003351020836,
-        "max_drawdown_pct": 10.77408393989656,
-        "total_return_pct": 8.883740516990587,
+        "profit_factor": 1.2697014888100364,
+        "expectancy_jpy": 2478.6566454140907,
+        "realized_risk_reward": 1.5871268610125455,
+        "avg_r_multiple": 0.24154533146529542,
+        "max_drawdown_pct": 10.770347301491382,
+        "total_return_pct": 8.923163923490723,
         "max_losing_streak": 6,
         "avg_holding_sessions": 3.388888888888889,
-        "total_fees_jpy": 25525.932375775927,
+        "total_fees_jpy": 25692.79831077513,
         "by_year": {
           "2024": {
             "trade_count": 10,
             "win_rate_pct": 60.0,
-            "total_pnl_jpy": 108032.99006573235
+            "total_pnl_jpy": 108390.34029777342
           },
           "2025": {
             "trade_count": 21,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -45361.50700604636
+            "total_pnl_jpy": -45290.51169842914
           },
           "2026": {
             "trade_count": 5,
             "win_rate_pct": 60.0,
-            "total_pnl_jpy": 26165.92211022052
+            "total_pnl_jpy": 26131.810635562986
           }
         },
         "by_month": {
           "2024-02": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -2476.1019124520026
+            "total_pnl_jpy": -2489.5941583424133
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 31382.71948030046
+            "total_pnl_jpy": 31373.51850769772
           },
           "2024-07": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -7354.187703739644
+            "total_pnl_jpy": -7004.5150045752835
           },
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 134.3632641988297
+            "total_pnl_jpy": 150.69121967828687
           },
           "2024-12": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 9180.607820917814
+            "total_pnl_jpy": 9165.041585301376
           },
           "2025-02": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6001.192839145504
+            "total_pnl_jpy": 6085.381738460568
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 4,
             "win_rate_pct": 75.0,
-            "total_pnl_jpy": 77404.85102056027
+            "total_pnl_jpy": 77330.48906165616
           },
           "2025-09": {
             "trade_count": 2,
@@ -856,12 +856,12 @@
           "2025-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -16412.29005677208
+            "total_pnl_jpy": -16399.174899922764
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 20.0,
-            "total_pnl_jpy": -8439.554538688275
+            "total_pnl_jpy": -8404.87667661899
           },
           "2025-12": {
             "trade_count": 1,
@@ -871,27 +871,27 @@
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           },
           "2026-11": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 39862.86244545215
+            "total_pnl_jpy": 39803.13154134256
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 2.7229360044740507,
-          "worst": 6.714434214663774
+          "avg": 2.7407053524191936,
+          "worst": 6.71108641815692
         },
         "windows_pooled": 16
       }
@@ -901,124 +901,124 @@
       "halt_enabled_pooled": {
         "trade_count": 6,
         "win_rate_pct": 83.33333333333334,
-        "profit_factor": 6.317202385628984,
-        "expectancy_jpy": 23915.546407164224,
-        "realized_risk_reward": 1.2634404771257968,
-        "avg_r_multiple": 1.7264927443100404,
-        "max_drawdown_pct": 2.3278932509073798,
-        "total_return_pct": 14.349327844298562,
+        "profit_factor": 6.326270544376442,
+        "expectancy_jpy": 23933.034539926783,
+        "realized_risk_reward": 1.2652541088752882,
+        "avg_r_multiple": 1.7275156883170804,
+        "max_drawdown_pct": 2.3255212295032,
+        "total_return_pct": 14.359820723956055,
         "max_losing_streak": 1,
         "avg_holding_sessions": 4.0,
-        "total_fees_jpy": 5492.303303627777,
+        "total_fees_jpy": 5387.374507052434,
         "by_year": {
           "2024": {
             "trade_count": 3,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 104084.7768546165
+            "total_pnl_jpy": 104080.70429297267
           },
           "2025": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 28200.50322105512
+            "total_pnl_jpy": 28284.692120370186
           },
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           }
         },
         "by_month": {
           "2024-03": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 83095.98319109589
+            "total_pnl_jpy": 83127.65867054794
           },
           "2024-07": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 1987.6642013014282
+            "total_pnl_jpy": 1961.607348561702
           },
           "2024-11": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 19001.129462219185
+            "total_pnl_jpy": 18991.438273863023
           },
           "2025-02": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 28200.50322105512
+            "total_pnl_jpy": 28284.692120370186
           },
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 0.9666691672612613,
-          "worst": 2.557519111605551
+          "avg": 0.9663632194266766,
+          "worst": 2.5548915405815205
         },
         "windows_pooled": 16
       },
       "halt_disabled_diagnostic_pooled": {
         "trade_count": 6,
         "win_rate_pct": 83.33333333333334,
-        "profit_factor": 6.317202385628984,
-        "expectancy_jpy": 23915.546407164224,
-        "realized_risk_reward": 1.2634404771257968,
-        "avg_r_multiple": 1.7264927443100404,
-        "max_drawdown_pct": 2.3278932509073798,
-        "total_return_pct": 14.349327844298562,
+        "profit_factor": 6.326270544376442,
+        "expectancy_jpy": 23933.034539926783,
+        "realized_risk_reward": 1.2652541088752882,
+        "avg_r_multiple": 1.7275156883170804,
+        "max_drawdown_pct": 2.3255212295032,
+        "total_return_pct": 14.359820723956055,
         "max_losing_streak": 1,
         "avg_holding_sessions": 4.0,
-        "total_fees_jpy": 5492.303303627777,
+        "total_fees_jpy": 5387.374507052434,
         "by_year": {
           "2024": {
             "trade_count": 3,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 104084.7768546165
+            "total_pnl_jpy": 104080.70429297267
           },
           "2025": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 28200.50322105512
+            "total_pnl_jpy": 28284.692120370186
           },
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           }
         },
         "by_month": {
           "2024-03": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 83095.98319109589
+            "total_pnl_jpy": 83127.65867054794
           },
           "2024-07": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 1987.6642013014282
+            "total_pnl_jpy": 1961.607348561702
           },
           "2024-11": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 19001.129462219185
+            "total_pnl_jpy": 18991.438273863023
           },
           "2025-02": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 28200.50322105512
+            "total_pnl_jpy": 28284.692120370186
           },
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 0.9666691672612613,
-          "worst": 2.557519111605551
+          "avg": 0.9663632194266766,
+          "worst": 2.5548915405815205
         },
         "windows_pooled": 16
       }
@@ -1029,36 +1029,36 @@
         "trade_count": 2,
         "win_rate_pct": 0.0,
         "profit_factor": 0.0,
-        "expectancy_jpy": -11582.984296010507,
+        "expectancy_jpy": -11601.609980406829,
         "realized_risk_reward": null,
-        "avg_r_multiple": -0.8034536347450354,
-        "max_drawdown_pct": 1.0512590780960136,
-        "total_return_pct": -2.3165968592021033,
+        "avg_r_multiple": -0.8046862541813227,
+        "max_drawdown_pct": 1.0533745276188464,
+        "total_return_pct": -2.320321996081376,
         "max_losing_streak": 2,
         "avg_holding_sessions": 4.0,
-        "total_fees_jpy": 1110.3044310030932,
+        "total_fees_jpy": 1147.5557997957342,
         "by_year": {
           "2025": {
             "trade_count": 2,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -23165.968592021014
+            "total_pnl_jpy": -23203.219960813658
           }
         },
         "by_month": {
           "2025-05": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -12787.810833336083
+            "total_pnl_jpy": -12804.352471991739
           },
           "2025-09": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -10378.15775868493
+            "total_pnl_jpy": -10398.867488821918
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 1.377674356675266,
-          "worst": 1.4765676300169235
+          "avg": 1.3795323342539754,
+          "worst": 1.4786294213087714
         },
         "windows_pooled": 16
       }
@@ -1068,137 +1068,137 @@
       "halt_enabled_pooled": {
         "trade_count": 31,
         "win_rate_pct": 41.935483870967744,
-        "profit_factor": 1.0627760835046673,
-        "expectancy_jpy": 490.96351014710467,
-        "realized_risk_reward": 1.4715361156218472,
-        "avg_r_multiple": 0.03320098159917657,
-        "max_drawdown_pct": 7.942733799850815,
-        "total_return_pct": 1.5219868814559885,
+        "profit_factor": 1.0651895005483307,
+        "expectancy_jpy": 508.28249225580953,
+        "realized_risk_reward": 1.4748777699899962,
+        "avg_r_multiple": 0.03276468174321015,
+        "max_drawdown_pct": 7.875548393954131,
+        "total_return_pct": 1.5756757259930019,
         "max_losing_streak": 7,
         "avg_holding_sessions": 4.064516129032258,
-        "total_fees_jpy": 19515.01429470659,
+        "total_fees_jpy": 19652.325849336725,
         "by_year": {
           "2024": {
             "trade_count": 9,
             "win_rate_pct": 44.44444444444444,
-            "total_pnl_jpy": 26707.231462903484
+            "total_pnl_jpy": 26709.475142698015
           },
           "2025": {
             "trade_count": 17,
             "win_rate_pct": 35.294117647058826,
-            "total_pnl_jpy": -56210.96540818564
+            "total_pnl_jpy": -55620.36314222487
           },
           "2026": {
             "trade_count": 5,
             "win_rate_pct": 60.0,
-            "total_pnl_jpy": 44723.602759842404
+            "total_pnl_jpy": 44667.64525945696
           }
         },
         "by_month": {
           "2024-02": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -12560.986822521001
+            "total_pnl_jpy": -12546.838441699083
           },
           "2024-03": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7966.485214479533
+            "total_pnl_jpy": 7947.1782555754235
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -17754.072824319
+            "total_pnl_jpy": -17731.198603086123
           },
           "2024-06": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 56126.10798741937
+            "total_pnl_jpy": 56154.32178947417
           },
           "2024-07": {
             "trade_count": 2,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -22831.285383325892
+            "total_pnl_jpy": -22874.937210723147
           },
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 2703.3824208964616
+            "total_pnl_jpy": 2719.1786808279685
           },
           "2024-12": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 13057.600870274013
+            "total_pnl_jpy": 13041.770672328808
           },
           "2025-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 5625.310502547957
+            "total_pnl_jpy": 5585.112810767135
           },
           "2025-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 6747.81928966443
+            "total_pnl_jpy": 7471.136786061674
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -46563.64140172844
+            "total_pnl_jpy": -46572.158585589576
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -23457.344168326563
+            "total_pnl_jpy": -23461.477064216975
           },
           "2025-08": {
             "trade_count": 3,
             "win_rate_pct": 66.66666666666666,
-            "total_pnl_jpy": 41277.81506708219
+            "total_pnl_jpy": 41195.93395269863
           },
           "2025-09": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -10378.15775868493
+            "total_pnl_jpy": -10398.867488821918
           },
           "2025-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -17177.3548085928
+            "total_pnl_jpy": -17164.827910647597
           },
           "2025-11": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -17217.934863663566
+            "total_pnl_jpy": -17195.686610238907
           },
           "2025-12": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 4932.5227335160835
+            "total_pnl_jpy": 4920.470967762659
           },
           "2026-01": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 42756.095084768516
+            "total_pnl_jpy": 42781.390217645225
           },
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 3527.525359747433
+            "total_pnl_jpy": 3502.210114841444
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -2788.988425520542
+            "total_pnl_jpy": -2804.4415344246518
           },
           "2026-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 1228.9707408469949
+            "total_pnl_jpy": 1188.4864613949394
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 2.658394708491317,
-          "worst": 7.002098557005508
+          "avg": 2.646503552031293,
+          "worst": 7.003363564980658
         },
         "windows_pooled": 16
       }
@@ -1210,20 +1210,20 @@
       "pooled": {
         "trade_count": 3,
         "win_rate_pct": 33.33333333333333,
-        "profit_factor": 0.7886169575136104,
-        "expectancy_jpy": -2803.9699383581124,
-        "realized_risk_reward": 1.5772339150272208,
-        "avg_r_multiple": 0.28310221229135796,
-        "max_drawdown_pct": 3.858376579687771,
-        "total_return_pct": -0.8411909815074293,
+        "profit_factor": 0.7887059185844895,
+        "expectancy_jpy": -2801.6520977188425,
+        "realized_risk_reward": 1.577411837168979,
+        "avg_r_multiple": 0.2831101447243674,
+        "max_drawdown_pct": 3.856844691766956,
+        "total_return_pct": -0.8404956293156487,
         "max_losing_streak": 2,
         "avg_holding_sessions": 3.6666666666666665,
-        "total_fees_jpy": 1716.8461875018538,
+        "total_fees_jpy": 1709.8926655840455,
         "by_year": {
           "2024": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 31382.71948030046
+            "total_pnl_jpy": 31373.51850769772
           },
           "2025": {
             "trade_count": 1,
@@ -1233,14 +1233,14 @@
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         },
         "by_month": {
           "2024-06": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 31382.71948030046
+            "total_pnl_jpy": 31373.51850769772
           },
           "2025-02": {
             "trade_count": 1,
@@ -1250,11 +1250,11 @@
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 1.5613559002974415,
+          "avg": 1.5608174171467575,
           "worst": 2.0966015360692403
         },
         "windows_pooled": 16
@@ -1265,77 +1265,77 @@
       "pooled": {
         "trade_count": 29,
         "win_rate_pct": 41.37931034482759,
-        "profit_factor": 1.3276647458098159,
-        "expectancy_jpy": 3203.3271581801805,
-        "realized_risk_reward": 1.880858389897239,
-        "avg_r_multiple": 0.330441302654692,
-        "max_drawdown_pct": 9.283124563190416,
-        "total_return_pct": 9.289648758722493,
+        "profit_factor": 1.3293076828760222,
+        "expectancy_jpy": 3218.5199037257903,
+        "realized_risk_reward": 1.883185884074365,
+        "avg_r_multiple": 0.33046213800762486,
+        "max_drawdown_pct": 9.275948726731487,
+        "total_return_pct": 9.333707720804727,
         "max_losing_streak": 6,
         "avg_holding_sessions": 3.310344827586207,
-        "total_fees_jpy": 19772.405538150277,
+        "total_fees_jpy": 19892.915917327566,
         "by_year": {
           "2024": {
             "trade_count": 10,
             "win_rate_pct": 60.0,
-            "total_pnl_jpy": 108032.99006573235
+            "total_pnl_jpy": 108390.34029777342
           },
           "2025": {
             "trade_count": 16,
             "win_rate_pct": 31.25,
-            "total_pnl_jpy": -1439.5621432754833
+            "total_pnl_jpy": -1381.94218394593
           },
           "2026": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -13696.94033523163
+            "total_pnl_jpy": -13671.320905779572
           }
         },
         "by_month": {
           "2024-02": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -2476.1019124520026
+            "total_pnl_jpy": -2489.5941583424133
           },
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2024-04": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 7104.922391342512
+            "total_pnl_jpy": 7082.794806411005
           },
           "2024-06": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 31382.71948030046
+            "total_pnl_jpy": 31373.51850769772
           },
           "2024-07": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -7354.187703739644
+            "total_pnl_jpy": -7004.5150045752835
           },
           "2024-11": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 134.3632641988297
+            "total_pnl_jpy": 150.69121967828687
           },
           "2024-12": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 9180.607820917814
+            "total_pnl_jpy": 9165.041585301376
           },
           "2025-02": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6001.192839145504
+            "total_pnl_jpy": 6085.381738460568
           },
           "2025-08": {
             "trade_count": 4,
             "win_rate_pct": 75.0,
-            "total_pnl_jpy": 77404.85102056027
+            "total_pnl_jpy": 77330.48906165616
           },
           "2025-09": {
             "trade_count": 2,
@@ -1345,12 +1345,12 @@
           "2025-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -16412.29005677208
+            "total_pnl_jpy": -16399.174899922764
           },
           "2025-11": {
             "trade_count": 5,
             "win_rate_pct": 20.0,
-            "total_pnl_jpy": -8439.554538688275
+            "total_pnl_jpy": -8404.87667661899
           },
           "2025-12": {
             "trade_count": 1,
@@ -1360,22 +1360,22 @@
           "2026-02": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 11207.998367313727
+            "total_pnl_jpy": 11232.810826217838
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 2.687550700907882,
-          "worst": 6.714434214663774
+          "avg": 2.7090325446434296,
+          "worst": 6.71108641815692
         },
         "windows_pooled": 16
       }
@@ -1385,57 +1385,57 @@
       "pooled": {
         "trade_count": 23,
         "win_rate_pct": 34.78260869565217,
-        "profit_factor": 0.9730145378538625,
-        "expectancy_jpy": -308.1959820678382,
-        "realized_risk_reward": 1.8244022584759922,
-        "avg_r_multiple": 0.03839693748118763,
-        "max_drawdown_pct": 13.350948267455234,
-        "total_return_pct": -0.708850758756022,
+        "profit_factor": 0.9732844302720655,
+        "expectancy_jpy": -305.0013820827281,
+        "realized_risk_reward": 1.8249083067601226,
+        "avg_r_multiple": 0.038532868107287774,
+        "max_drawdown_pct": 13.349687596191517,
+        "total_return_pct": -0.7015031787902698,
         "max_losing_streak": 8,
         "avg_holding_sessions": 3.0434782608695654,
-        "total_fees_jpy": 18199.5441920798,
+        "total_fees_jpy": 18126.06839242227,
         "by_year": {
           "2024": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2025": {
             "trade_count": 18,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -70139.1952046999
+            "total_pnl_jpy": -70082.51495093279
           },
           "2026": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -7009.979108024751
+            "total_pnl_jpy": -7044.920178572693
           }
         },
         "by_month": {
           "2024-03": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 70060.66672516438
+            "total_pnl_jpy": 70112.40334160274
           },
           "2025-02": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": 6001.192839145504
+            "total_pnl_jpy": 6085.381738460568
           },
           "2025-05": {
             "trade_count": 3,
             "win_rate_pct": 33.33333333333333,
-            "total_pnl_jpy": -32443.09676340745
+            "total_pnl_jpy": -32426.01840073622
           },
           "2025-06": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": -11478.848099363431
+            "total_pnl_jpy": -11482.551113746991
           },
           "2025-08": {
             "trade_count": 4,
             "win_rate_pct": 75.0,
-            "total_pnl_jpy": 77404.85102056027
+            "total_pnl_jpy": 77330.48906165616
           },
           "2025-09": {
             "trade_count": 2,
@@ -1445,32 +1445,32 @@
           "2025-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -16412.29005677208
+            "total_pnl_jpy": -16399.174899922764
           },
           "2025-11": {
             "trade_count": 3,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -50732.05208986564
+            "total_pnl_jpy": -50711.68928164646
           },
           "2026-04": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -6076.324767863002
+            "total_pnl_jpy": -6091.6722918356045
           },
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           },
           "2026-11": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 17894.959594520606
+            "total_pnl_jpy": 17859.211553424717
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 3.1874957329585127,
-          "worst": 6.714434214663774
+          "avg": 3.1865956438426464,
+          "worst": 6.71108641815692
         },
         "windows_pooled": 16
       }
@@ -1480,42 +1480,42 @@
       "pooled": {
         "trade_count": 5,
         "win_rate_pct": 60.0,
-        "profit_factor": 4.654610656963159,
-        "expectancy_jpy": 24012.35691772971,
-        "realized_risk_reward": 3.1030737713087726,
-        "avg_r_multiple": 1.4746723313244638,
-        "max_drawdown_pct": 1.6532419589361154,
-        "total_return_pct": 12.00617845886487,
+        "profit_factor": 4.657545920363541,
+        "expectancy_jpy": 24019.825694041927,
+        "realized_risk_reward": 3.105030613575694,
+        "avg_r_multiple": 1.4751492229094283,
+        "max_drawdown_pct": 1.6517927853098802,
+        "total_return_pct": 12.009912847020967,
         "max_losing_streak": 1,
         "avg_holding_sessions": 3.0,
-        "total_fees_jpy": 3283.354536560561,
+        "total_fees_jpy": 3246.010654999496,
         "by_year": {
           "2024": {
             "trade_count": 2,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 85083.64739239732
+            "total_pnl_jpy": 85089.26601910965
           },
           "2025": {
             "trade_count": 2,
             "win_rate_pct": 50.0,
-            "total_pnl_jpy": 53806.7511309336
+            "total_pnl_jpy": 53822.32189126179
           },
           "2026": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         },
         "by_month": {
           "2024-03": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 83095.98319109589
+            "total_pnl_jpy": 83127.65867054794
           },
           "2024-07": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 1987.6642013014282
+            "total_pnl_jpy": 1961.607348561702
           },
           "2025-05": {
             "trade_count": 1,
@@ -1525,17 +1525,17 @@
           "2025-11": {
             "trade_count": 1,
             "win_rate_pct": 100.0,
-            "total_pnl_jpy": 67830.27819241834
+            "total_pnl_jpy": 67845.84895274653
           },
           "2026-10": {
             "trade_count": 1,
             "win_rate_pct": 0.0,
-            "total_pnl_jpy": -18828.613934682355
+            "total_pnl_jpy": -18812.459440161805
           }
         },
         "per_window_max_drawdown_pct": {
-          "avg": 0.8707932009711552,
-          "worst": 1.8828613934682332
+          "avg": 0.870984655731354,
+          "worst": 1.8812459440161824
         },
         "windows_pooled": 16
       }

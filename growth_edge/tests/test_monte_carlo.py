@@ -33,6 +33,23 @@ class MonteCarloTests(unittest.TestCase):
                                      target_capital_jpy=10_000_000, n_simulations=10, block_size=3)
         self.assertEqual(result.block_size, 3)
 
+    def test_trades_to_target_is_distinct_from_calendar_days(self):
+        # 取引回数(median_trades_to_target)と、カレンダー日数換算(estimated_calendar_days_to_target)
+        # が別の値として報告されることを確認する(指示書「取引回数と営業日数を区別する」)。
+        pnls = [60_000] * 50  # 毎回必ず勝つ単純なケースで到達取引数を確定させる
+        no_conversion = mc.run_monte_carlo(pnls, initial_capital_jpy=1_000_000,
+                                            target_capital_jpy=1_300_000, n_simulations=10)
+        with_conversion = mc.run_monte_carlo(pnls, initial_capital_jpy=1_000_000,
+                                              target_capital_jpy=1_300_000, n_simulations=10,
+                                              avg_calendar_days_per_trade=14.0)
+        self.assertIsNone(no_conversion.estimated_calendar_days_to_target)
+        self.assertIsNotNone(with_conversion.median_trades_to_target)
+        self.assertIsNotNone(with_conversion.estimated_calendar_days_to_target)
+        self.assertEqual(with_conversion.estimated_calendar_days_to_target,
+                          with_conversion.median_trades_to_target * 14.0)
+        self.assertNotEqual(with_conversion.median_trades_to_target,
+                             with_conversion.estimated_calendar_days_to_target)
+
 
 if __name__ == "__main__":
     unittest.main()
