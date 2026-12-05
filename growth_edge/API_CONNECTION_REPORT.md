@@ -1,96 +1,114 @@
-# API_CONNECTION_REPORT.md — EDINET・J-Quants API接続状況(Ver.8.5、2026-12-04)
+# API_CONNECTION_REPORT.md — EDINET・J-Quants API接続状況(Ver.8.6、2026-12-05)
 
-指示書「1. API接続」への回答。
+指示書「1. 認証設定の修正」「2. J-Quants v2実通信」への回答。本レポートはVer.8.6で
+**実際に発行されたJ-QuantsのAPIキーを使い、実通信を行って確認した結果**をまとめる
+(キー自体は一切表示・ログ出力・コミットしていない)。
 
-## 1. 現状のまとめ
+## 1. 方針変更の反映
+
+本人の指示により、EDINETを必須依存から除外し、J-Quants単独で開発・検証を進める
+構成に変更した。
 
 | 項目 | 状況 |
 |---|---|
-| 本人の無料登録 | **完了済み**(EDINET・J-Quantsとも、本人より報告を受けた) |
-| `.env`へのAPIキー設定 | **未実施**(本セッションでは行えない、2章参照) |
-| 実際のAPI通信テスト | **未実施**(キーが設定されていないため) |
-| J-Quants APIバージョンの確認 | **実施済み**。v1(メール+パスワード→トークン交換)は廃止され、
-現行はv2(`https://api.jquants.com/v2`、`x-api-key`ヘッダー認証)であることを公式クイック
-スタートページの直接取得で確認した(3章) |
-| 接続クライアントの実装 | `edinet_client.py`(v2、変更なし)・`jquants_client.py`
-(**v2向けに全面書き直し**、4章) |
-| 認証情報入力スクリプト | `setup_credentials.ps1`(新規、5章) |
+| J-Quants APIキー | **取得済み・`.env`に設定済み・実通信で動作確認済み** |
+| EDINET APIキー | 登録済みだがログイン不可のため当面利用しない(`.env`には設定されているが、実通信は試みていない) |
+| EDINETへの構造的依存 | **無い(確認済み)**。`report.py`等のパイプラインはedinet_client.pyを一切importしていない |
 
-## 2. 本セッションで実際のAPI通信を行えない理由
+## 2. 認証設定の修正(指示書1章)
 
-Claude Codeのツール呼び出しは標準入力がnullデバイスにリダイレクトされており、
-`Read-Host`等の対話的な非表示入力を受け付けられない。そのため、APIキーを
-`growth_edge/.env`に安全に(画面表示せず、ログに残さず)書き込む作業は、
-**本人が自分のPowerShellターミナルで`setup_credentials.ps1`を実行する以外に方法がない**
-(指示書が明示する「入力時にキーを画面表示しない」「ログやコミットに認証情報を
-残さない」という要件を満たすための構造的な制約であり、回避策は意図的に用意していない)。
+### 2.1 発見した不具合: .envのBOM混入による1行目の変数読み込み失敗
 
-`.env`が存在しない現時点では、`edinet_client.py`/`jquants_client.py`はいずれも
-`EdinetApiKeyMissing`/`JQuantsAuthMissing`を即座に発生させ、**ネットワークには
-一切接続していない**(`tests/test_data_connection_templates.py`で単体テスト済み)。
+Ver.8.5の`setup_credentials.ps1`が使っていた`Set-Content -Encoding utf8`は、
+Windows PowerShell 5.1では**UTF-8 with BOM**で書き込む。本人が実際に設定した
+`.env`を調査した結果、**1行目(EDINET_API_KEY)の先頭にBOM(﻿)が混入し、
+`env_config.py`が`encoding="utf-8"`で読んでいたため、キー名が
+`"﻿EDINET_API_KEY"`という別の文字列になり、`EDINET_API_KEY`としては
+一切読み込めていなかった**ことを発見した(2行目のJQUANTS_API_KEYはBOMの影響を
+受けないため正常に読めていた)。
 
-## 3. J-Quants APIバージョンの調査結果
+修正: `env_config.load_local_env()`を`encoding="utf-8-sig"`に変更(BOMがあれば
+自動的に取り除く、無ければ通常のUTF-8と同じ動作)。単体テスト
+(`test_bom_prefixed_file_does_not_corrupt_first_key_name`)で再発防止を確認した。
 
-Ver.8.3〜8.4では、フォークしたリサーチエージェントの部分的な調査結果から
-「メールアドレス+パスワード→`/token/auth_user`→`/token/auth_refresh`→idToken」という
-v1相当の認証フローを前提に実装していた。Ver.8.5で本人が実際に登録を完了させたため、
-この前提を実際の公式ドキュメントで再確認する必要が生じた。
+この調査過程で、別のテスト分離の不備(他のテストファイルが先にjquants_client.pyを
+importすると、実際の`.env`の値がプロセス全体のos.environに読み込まれ、
+test_env_config.pyの検証用の値を上書きできなくなる)も発見し、該当テストを
+`mock.patch.dict(os.environ, {}, clear=True)`で完全隔離するよう修正した。
 
-- `https://jpx-jquants.com/`のトップページ・調査用のWebFetchエージェントはいずれも
-  403で直接取得できなかった。
-- `https://jpx-jquants.com/en/spec/quickstart`を直接curlで取得したところ、
-  `auth_user`・`auth_refresh`・`idToken`・`refreshToken`の記載は一件も無く、
-  `x-api-key`ヘッダーの使用例が多数存在し、`GET https://api.jquants.com/v2/equities/bars/daily`
-  に`x-api-key`ヘッダーを付与するサンプルコードが明記されていた(確認日2026-12-04)。
-- これにより、v1のトークン交換フローは廃止または非推奨であり、**現行のv2 APIは
-  発行済みAPIキーをそのまま`x-api-key`ヘッダーに載せるだけの単純な方式**であると
-  結論した。
+### 2.2 setup_credentials.ps1の修正
 
-**未解決事項**: 「J-Quants」(本レポートが対象とする製品)と「J-Quants Pro」が
-同一登録・同一APIキーで使える同じ製品なのか、別契約が必要な別製品なのかは、
-本セッションで取得できた資料だけでは完全に確認できなかった。本人がダッシュボード
-(`https://jpx-jquants.com/en/dashboard`)で発行したキーが実際にどちらに該当するかは、
-実接続テスト(4章「登録後に確認すべきこと」)で確認する。
-
-## 4. 実装の変更内容
-
-`jquants_client.py`をv1前提から**v2・x-api-key前提へ全面的に書き直した**:
-
-- ベースURLを`https://api.jquants.com/v2`に設定。
-- `JQUANTS_API_KEY`を`.env`から読み込み、`x-api-key`ヘッダーとしてリクエストに付与する
-  単純な`_get()`ヘルパーに置き換えた(トークン取得・リフレッシュ処理は完全に削除)。
-- `get_listed_info`・`get_financial_statements`・`get_earnings_date`・`get_daily_quotes`・
-  `get_valuation`・`get_margin_interest`・`get_short_sale_report`の7関数を、
-  DATA_CONNECTION_GUIDE.md 3章のエンドポイント一覧に対応させて用意した。
-- `tests/test_data_connection_templates.py`に、`BASE_URL`がv2であることと
-  `AUTH_USER_URL`/`AUTH_REFRESH_URL`のような旧属性が存在しないことを確認する
-  テストを追加した(v1への回帰を検知するため)。
-
-## 5. 認証情報入力スクリプト(`setup_credentials.ps1`)
-
-指示書の要件を満たすよう以下を実装した:
-
-| 要件 | 実装内容 |
+| 要件 | 対応 |
 |---|---|
-| 画面にキーを表示しない | `Read-Host -AsSecureString`を使用 |
-| `growth_edge/.env`に保存 | `Set-Content -Encoding utf8 -Force`で書き込み |
-| Git管理対象外であることの確認 | `git check-ignore -q .env`を実行し、無視対象でなければ
-警告を表示して中断 |
-| ログやコミットに認証情報を残さない | 値を一切echo/Write-Hostせず、ファイルへの直接書込みのみ |
-| 既存の認証情報を不用意に上書きしない | 既存`.env`を読み込み、同名キーが既にある場合は
-`y/N`で確認してから上書き |
+| Windows PowerShell 5.1対応 | `[System.Management.Automation.Language.Parser]::ParseFile`で構文エラー0件を確認(PSVersion 5.1.26100.10068で検証)。PS7限定構文は使用していない |
+| 表示文言をASCII英数字に | 全てのWrite-Host/Warning文言を英語ASCIIに変更(確認済み、非ASCII文字0件) |
+| JQUANTS_API_KEYのみで設定可能 | 必須項目をJQUANTS_API_KEYのみとし、未入力ならエラーにする構成に変更 |
+| EDINET_API_KEYは任意 | 空欄(Enter)でスキップ可能にし、スキップ時は既存値も含め`.env`に書き込まない(不要なキーを強制しない) |
+| 非表示入力 | `Read-Host -AsSecureString`を維持 |
+| .envのGit管理除外確認 | `git check-ignore -q`を維持 |
+| ログ・画面への表示禁止 | 値を一切echo/Write-Hostしない設計を維持 |
+| BOM無し保存 | `[System.IO.File]::WriteAllLines`+`UTF8Encoding($false)`に変更(2.1節の不具合の再発防止) |
 
-実行は本人が自分のPowerShellターミナルで行う(2章)。
+## 3. J-Quants v2実通信の結果(指示書2章、確認日2026-12-05)
 
-## 6. 次に行うこと(キー設定後、本人からの連絡を受けて実施)
+### 3.1 無料プランで取得できたもの(HTTP 200)
 
-1. `python edinet_client.py 2026-11-20`・`python jquants_client.py`相当のスクリプトで
-   実際にHTTPリクエストを送信し、HTTPステータス・取得件数・カバー日付範囲・
-   欠損率を記録する。
-2. DATA_COVERAGE_REPORT.mdの各項目(プレースホルダー)を実データで更新する。
-3. J-Quantsキーが「J-Quants」「J-Quants Pro」のどちらの権限を持つかを実レスポンスで確認する。
-4. 無料プランで取得できないデータ項目について、有料プランの必要性・コスト・
-   取得可能期間・代替手段を比較する(DATA_COVERAGE_REPORT.md)。
+| エンドポイント | 結果 |
+|---|---|
+| `/v2/equities/master` | 全市場4,447銘柄、グロース597銘柄を取得。`date`パラメータによる点時点取得が実際に機能することを確認(2024-09-12を指定して該当日時点のスナップショットが返った) |
+| `/v2/equities/bars/daily` | 日足OHLCV・出来高・売買代金・調整後四本値・**時価総額(MktCap、百万円単位)**を取得 |
+| `/v2/fins/summary` | 決算短信サマリー(実績・会社予想・発行済株式数・開示日時)を取得 |
+| `/v2/fins/earnings-date` | 決算発表予定日・直近開示日を取得 |
+| `/v2/equities/valuation` | PER・PBR・ROE・`FwdEPS`等を取得 |
 
-本レポートに記載した内容はいずれも**捏造した測定値ではない**。実際のAPI通信結果は
-未取得のため「未実施」「未確認」として明示し、推測や期待値を実測値として記載していない。
+### 3.2 無料プランで取得できなかったもの(HTTP 403「This API is not available on your subscription.」)
+
+| エンドポイント | 備考 |
+|---|---|
+| `/v2/markets/margin-interest` | 信用取引残高、有料プラン限定 |
+| `/v2/markets/short-sale-report` | 空売り報告、有料プラン限定 |
+| `/v2/equities/bars/daily/am` | 前場のみの半日足。**分足そのものはJ-Quantsのどのプランにも存在しない可能性が高い**(半日足すら無料では不可) |
+| `/v2/bulk/list` / `/v2/bulk/get` | 銘柄横断の一括取得、有料プラン限定。全銘柄データの取得は銘柄ごとに個別呼び出しが必要 |
+
+### 3.3 データ対象期間(ローリングウィンドウ、確認日時点)
+
+範囲外の日付を指定すると、HTTP 400で「covers the following dates: 2024-09-12 ~
+2026-09-12」という実際のメッセージが返った。**固定の2年ではなく、確認時点に応じて
+動くローリングウィンドウ**(直近約12週のエンバーゴ+遡及約2年)。
+`jquants_client.get_subscription_date_range()`で都度動的に確認する設計にした
+(ハードコードしない)。
+
+### 3.4 短縮カラム名・ページネーション・欠損値
+
+- カラム名は短縮形(`CoName`・`Mkt`・`MktNm`・`O`/`H`/`L`/`C`・`Vo`/`Va`・`MktCap`等)。
+  Ver.8.5作成時点の想定(`CompanyName`・`MarketCode`等)は誤りだったため、
+  `jquants_client.py`のデータクラスを実スキーマに合わせて全面的に書き直した。
+- `/v2/equities/master`は4,447件を1回のレスポンスで全件返しており、**本セッションで
+  確認した範囲ではページネーションは発生しなかった**(ページ送りパラメータ・
+  nextトークン等は観測されなかった)。
+- 欠損値は空文字列(`""`)または`null`として返る(`/v2/fins/summary`のEPS・配当等の
+  多くの項目が未開示期は空文字列だった)。
+
+### 3.5 レート制限対応(毎分5回)・キャッシュ・再開・429リトライ
+
+- `jquants_client.RateLimiter`(スライディングウィンドウ、5回/60秒)を実装。
+- `jquants_client._get()`に`cache/jquants/`への応答キャッシュを実装。同じ呼び出しは
+  再度ネットワークへ接続しない(途中中断後の再開、レート制限の節約)。
+- HTTP 429時、`Retry-After`ヘッダーまたは指数バックオフで最大5回まで自動リトライ。
+- 単体テストでレート制限の待機ロジックを確認済み(実際の時間待機はテストでは
+  モック化、ネットワーク呼び出しは行わない)。
+
+## 4. 未解決事項
+
+- 「J-Quants」と「J-Quants Pro」が同一登録・同一キーで使える同じ製品か別契約かは、
+  本セッションでも完全には確認できていない(無料プランのレスポンスが実際に返って
+  いるため、少なくとも本人のキーは基本エンドポイントには有効であることは確定した)。
+- EDINETのログイン不可の原因は未調査(本人のブラウザ・アカウント側の問題である
+  可能性が高く、Claude Codeの範囲外)。
+
+## 5. 公開リポジトリへの非掲載の確認
+
+本レポートに記載した数値(銘柄数・カラム名・エラーメッセージ文言等)は実通信結果の
+メタデータであり、J-Quantsのライセンス契約で再配布が制限される可能性のある**生の
+相場・財務データそのものは一切含んでいない**。実際に取得した日足・決算データは
+`cache/jquants/`(`.gitignore`で除外済み、コミットしない)にのみ保存した。

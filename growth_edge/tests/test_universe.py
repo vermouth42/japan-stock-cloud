@@ -96,5 +96,36 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertEqual(result["2024-06-28"], ["1111"])
 
 
+class MarketCapFromDailyBarsTests(unittest.TestCase):
+    def test_uses_latest_bar_on_or_before_as_of_date_not_after(self):
+        import jquants_client as jq
+
+        def bar(date, mktcap):
+            return jq.DailyBar(date=date, code="1111", open=None, high=None, low=None,
+                                close=None, volume=None, value_jpy=None, is_limit_up=False,
+                                is_limit_down=False, adj_factor=None, adj_open=None,
+                                adj_high=None, adj_low=None, adj_close=None, adj_volume=None,
+                                market_cap_million_jpy=mktcap, ex_rights_ratio=None)
+
+        bars_by_code = {
+            "1111": [bar("2026-09-01", 8000.0), bar("2026-09-08", 9000.0), bar("2026-09-15", 50000.0)],
+        }
+        # as_of_dateは2026-09-10。2026-09-15のバー(as_of_dateより後)は未来情報であり、
+        # 使ってはならない(先読み禁止)。直前の2026-09-08(9000百万円)を使うべき。
+        result = uv.market_cap_jpy_by_code_from_daily_bars(bars_by_code, "2026-09-10")
+        self.assertEqual(result["1111"], 9000.0 * 1_000_000)
+
+    def test_missing_market_cap_field_is_skipped_not_fabricated(self):
+        import jquants_client as jq
+
+        bar = jq.DailyBar(date="2026-09-01", code="2222", open=None, high=None, low=None,
+                           close=None, volume=None, value_jpy=None, is_limit_up=False,
+                           is_limit_down=False, adj_factor=None, adj_open=None, adj_high=None,
+                           adj_low=None, adj_close=None, adj_volume=None,
+                           market_cap_million_jpy=None, ex_rights_ratio=None)
+        result = uv.market_cap_jpy_by_code_from_daily_bars({"2222": [bar]}, "2026-09-10")
+        self.assertNotIn("2222", result)
+
+
 if __name__ == "__main__":
     unittest.main()

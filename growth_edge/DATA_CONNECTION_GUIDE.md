@@ -1,113 +1,144 @@
-# DATA_CONNECTION_GUIDE.md — 実データ接続ガイド(Ver.8.5)
+# DATA_CONNECTION_GUIDE.md — 実データ接続ガイド(Ver.8.6)
 
-指示書「5. 実データ接続」への回答。Ver.8.4で作成した本ガイドは、J-Quantsの認証方式を
-「メールアドレス+パスワード→refreshToken→idToken」(v1相当)と想定していたが、
-Ver.8.5で本人がEDINET・J-Quantsの無料登録を完了させたため公式クイックスタートを
-直接確認したところ、**現行のJ-Quants API(v2、`https://api.jquants.com/v2`)はトークン
-交換を行わず、発行されたAPIキーを`x-api-key`ヘッダーにそのまま載せるだけの単純な方式
-だった。** 本ガイドはこれに合わせて全面的に訂正した(jquants_client.pyもv2向けに
-書き直し済み)。
+指示書「5. 実データ接続」への回答。Ver.8.6で本人がJ-QuantsのAPIキーを取得し、
+**実際のキーで実通信を行い**、以下の内容を実測で確認した(確認日2026-12-05)。
+EDINETは本人が登録済みだがログインできないため、当面EDINETを必須依存から除外し、
+J-Quants単独で開発・検証を進める方針に変更した(本ガイド・jquants_client.pyとも
+この方針で更新済み)。
 
-## 1. 本人が行う操作(setup_credentials.ps1、本セッションでは未実施)
+## 0. 認証情報の設定(本人操作、2026-12-05時点で完了済み)
 
-EDINET・J-Quantsとも**登録自体は本人が既に完了済み**(2026-12-04時点)。残っている
-作業は、発行されたAPIキーをこのプロジェクトの`.env`に安全に保存することのみ。
+本人がJQUANTS_API_KEYを`growth_edge/.env`に設定済みであることを確認した
+(値は一切表示・ログ出力していない)。設定時、`setup_credentials.ps1`(Ver.8.5版)が
+PowerShellのSet-Content既定(UTF-8 with BOM)で書き込んだため、**先頭行の
+キー名にBOM(﻿)が混入し、1行目の変数(EDINET_API_KEY)が読み込めなくなっていた**
+バグを発見した(`env_config.py`が`encoding="utf-8"`で読んでいたため)。
 
-### 手順(本人のPowerShellで実行、Claude Codeのツール経由では実行できない)
+- `env_config.load_local_env()`を`encoding="utf-8-sig"`に変更し、BOMがあっても
+  正しく読めるよう修正した(再発防止、単体テスト追加)。
+- `setup_credentials.ps1`も、今後`.env`を再生成してもBOMが付かないよう、
+  `[System.IO.File]::WriteAllLines`+`UTF8Encoding($false)`で明示的にBOM無しで
+  書き込むように修正した。
+- `setup_credentials.ps1`はWindows PowerShell 5.1の`Parser.ParseFile`で構文エラー
+  0件を確認済み。画面表示文言はASCII英数字のみに統一した(コンソールの文字化け
+  防止)。**JQUANTS_API_KEYのみで起動できる**ようにし、EDINET_API_KEYは入力を
+  空欄(Enterキー)でスキップ可能にした。
 
-1. 両方のサービスのマイページ等でAPIキー(EDINETはサブスクリプションキー、
-   J-QuantsはAPIキー)を確認する。
-2. `growth_edge`ディレクトリで以下を実行する:
-   ```
-   cd growth_edge
-   powershell -ExecutionPolicy Bypass -File .\setup_credentials.ps1
-   ```
-3. `EDINET_API_KEY`・`JQUANTS_API_KEY`をそれぞれ聞かれたら貼り付ける
-   (`Read-Host -AsSecureString`を使用しており、**入力中は画面に文字が表示されない**)。
-4. スクリプトは`.env`が`git check-ignore`で無視対象になっているかを確認し、
-   無視対象でなければ警告を出して中断する(誤ってコミットする事故を防止)。
-5. 既存の`.env`に同じキー名が既にある場合は上書き前に`y/N`で確認する
-   (不用意な上書きを防止)。
-6. 完了後、スクリプトが次に実行すべきコマンド
-   (`python edinet_client.py 2026-11-20` / `python jquants_client.py`)を表示する。
+## 1. J-Quants v2: 実通信で確認した事実(確認日2026-12-05)
 
-**この`setup_credentials.ps1`はClaude Codeの実行環境では動かせない。** ツール経由の
-シェル呼び出しは標準入力がnullデバイスにリダイレクトされているため、`Read-Host`の
-対話的な非表示入力を受け付けられない。本人が自分のPowerShellターミナルで直接実行する
-必要がある。
+### 1.1 無料プランで利用できたエンドポイント(いずれもHTTP 200で実データを取得)
 
-`.env`・APIキー・取得した個人向け認証情報は一切GitHubにコミットしない
-(`.gitignore`で`.env`を除外済み、本セッションでも確認済み)。
+| エンドポイント | 確認内容 |
+|---|---|
+| `/v2/equities/master` | 銘柄マスタ。全市場4,447銘柄、うちグロース597銘柄(`MktNm`列が`"グロース"`)。`date`パラメータで**点時点取得が実際に機能する**ことを確認(2024-09-12を指定して200、該当日の過去スナップショットが返った)。 |
+| `/v2/equities/bars/daily` | 日足OHLCV。`code`必須。短縮カラム名(下記1.2節)。**`MktCap`列(単位:百万円)がその日の時価総額を直接返す**(発行済株式数×株価を自前計算しなくてよい、DATA_COVERAGE_REPORT.md参照)。 |
+| `/v2/fins/summary` | 決算短信サマリー。実績値・会社予想(`F`接頭辞)・開示日時(`DiscDate`/`DiscTime`)・発行済株式数(`ShOutFY`)を含む。 |
+| `/v2/fins/earnings-date` | 決算発表予定日(`PubDate`=直近開示日、`SchDate`=次回予定日)。 |
+| `/v2/equities/valuation` | PER・PBR・ROE・`FwdEPS`(会社予想ベースと推定、市場コンセンサスではない)・`MktCap`。 |
 
-## 2. J-Quants認証方式の訂正(Ver.8.5で修正)
+### 1.2 無料プランで利用できなかったエンドポイント(HTTP 403、実測)
 
-| 項目 | Ver.8.4までの想定(誤り) | Ver.8.5で確認した実際の方式 |
-|---|---|---|
-| ベースURL | 不明(v1を想定) | `https://api.jquants.com/v2` |
-| 認証 | メール+パスワード→`/token/auth_user`→`/token/auth_refresh`でidToken取得 | 発行された**APIキーをそのまま`x-api-key`ヘッダーに載せる**。トークン交換は不要 |
-| `.env`に保存する項目 | `JQUANTS_EMAIL`・`JQUANTS_PASSWORD` | `JQUANTS_API_KEY`のみ |
-| 確認方法 | — | `https://jpx-jquants.com/en/spec/quickstart`を直接取得(curl)し、`auth_user`/`auth_refresh`/`idToken`/`refreshToken`の記載が無く、`x-api-key`ヘッダーの使用例のみが存在することを確認(確認日2026-12-04) |
+いずれも「This API is not available on your subscription.」という同一メッセージで
+403が返った。**これは未接続ではなく、無料プランの仕様として確定した事実である。**
 
-**未解決事項**: 「J-Quants」(本ガイドが対象とする、トークン交換の無いx-api-key方式の
-製品)と「J-Quants Pro」が同一の登録・契約なのか別サービスなのかは、本セッションで
-取得できた公式資料だけでは完全に確認できなかった。本人がダッシュボード
-(`https://jpx-jquants.com/en/dashboard`)で発行したキーがどちらの製品に属するかを
-確認し、もし別物であれば本人に確認を依頼する。
+- `/v2/markets/margin-interest`(信用取引残高)
+- `/v2/markets/short-sale-report`(空売り報告)
+- `/v2/equities/bars/daily/am`(前場のみの日中足 — つまり無料プランには分足はおろか
+  前場/後場の半日足すら提供されない。真の分足データはJ-Quantsのどのプランにも
+  存在しない可能性が高く、本人の既存PineScript/TradingView側でのみ分足検証が可能)
+- `/v2/bulk/list` / `/v2/bulk/get`(銘柄横断の一括取得。使えないため、全銘柄の
+  データ取得は銘柄ごとに個別にAPIを呼ぶ必要がある=レート制限の影響を直接受ける)
 
-## 3. 確認済みのJ-Quants v2エンドポイント一覧(jquants_client.pyに実装済み)
+### 1.3 データ対象期間はローリングウィンドウ(固定の「2年」ではない)
 
-| エンドポイント | 用途 | 対応する指示書2章のデータ項目 |
-|---|---|---|
-| `/v2/equities/master` | 銘柄一覧(市場区分含む) | 上場会社一覧、市場区分 |
-| `/v2/equities/bars/daily` | 日足OHLCV | 日足四本値・出来高 |
-| `/v2/equities/bars/daily/am` | 前場のみの日中足 | (前場高値安値など、補助的) |
-| `/v2/equities/valuation` | バリュエーション(時価総額等含む可能性) | 時価総額 |
-| `/v2/fins/summary` | 決算サマリー(実績・会社予想) | 売上・営業利益・純利益・EPS・業績予想 |
-| `/v2/fins/earnings-date` | 決算発表予定日 | 決算発表日時 |
-| `/v2/fins/details` | 決算詳細 | 業績予想の修正詳細 |
-| `/v2/markets/margin-interest` | 信用取引残高 | 信用残高 |
-| `/v2/markets/short-sale-report` | 空売り報告 | (浮動株・需給の補助情報) |
-| `/v2/bulk/get` / `/v2/bulk/list` | バルク取得 | 大量データの一括取得(用途は実接続後に確認) |
-
-**市場コンセンサス(アナリスト予想)はこのエンドポイント一覧に無い**(DATA_SOURCE_MATRIX.md
-で既に確認済みの結論と一致)。`fins/summary`等は実績値と会社自身の予想(修正後含む)の
-みであり、`surprise_pct_vs_consensus`を埋めるデータ源にはならない。
-
-## 4. 実際の接続テストは次回(キー設定後)
-
-本セッションでは`.env`にキーが存在しないため、`EdinetApiKeyMissing`/`JQuantsAuthMissing`
-が即座に発生し、ネットワークには一切接続していない(`tests/test_data_connection_templates.py`
-で確認済み)。本人が上記1章の手順でキーを設定した後、以下を実施する想定
-(API_CONNECTION_REPORT.mdのプレースホルダー参照):
-
-1. `python edinet_client.py 2026-11-20` / `python jquants_client.py`相当のスクリプトで
-   実際にHTTPリクエストを送信し、ステータスコード・件数・カバー期間を記録する。
-2. レスポンス形式(JSON構造、フィールド名)が本ガイド作成時点の想定(DocumentList
-   APIの`results`配列、`get_listed_info`が返す`info`配列相当など)と一致するか確認する。
-3. J-Quants無料プランの「直近12週間エンバーゴ」が実際にどの日付から有効かを確認する。
-4. EDINETのXBRLから発行済株式数を抜き出す具体的なXBRLタグ名を、実際に取得した書類で
-   確認してパーサーを完成させる(本テンプレートにはXBRL解析ロジックは含んでいない)。
-
-## 5. 時価総額50〜300億円の判定方法(過去時点ベース、指示書の指定通り、方針は変更なし)
+`date`パラメータに範囲外の日付を指定すると、HTTP 400で以下のメッセージが返る:
 
 ```
-時価総額(当時) = 当時の終値(prices.csv等の実データ) × 当時の発行済株式数
-                  (J-Quants /v2/fins/summary または EDINETのXBRLから取得)
+Your subscription covers the following dates: 2024-09-12 ~ 2026-09-12.
 ```
 
-- 「当時の終値」は既にgrowth_daily.csvに実データがある(2023年以降)。
-- 「当時の発行済株式数」はJ-Quants(無料プランは2年分、Light以上は5〜10年)または
-  EDINETの有価証券報告書・四半期報告書から取得する(キー設定後に実接続)。
-- 株式分割・併合があった期間をまたぐ場合、発行済株式数の調整が必要
-  (EXECUTION_AUDIT.md 4.2節の基準値段調整と同じ考え方)。
-- 上場廃止銘柄は`ListedInfo.is_delisted`で判定し、その銘柄が廃止される**前**の期間は
-  点時点ユニバースに含める(生存者バイアスの解消、`universe.build_point_in_time_universe`)。
+確認日(2026-12-05)時点の範囲は「2024-09-12〜2026-09-12」。これは**確認した日に
+応じて動くローリングウィンドウ**(直近約12週間のエンバーゴ+遡及約2年)であり、
+固定の日付をコードやドキュメントにハードコードしてはならない。
+`jquants_client.get_subscription_date_range()`が、この400エラーメッセージを都度
+解析して動的に範囲を返す関数として実装済み。
 
-## 6. 戦略A・Cのデータ区別(継続、変更なし)
+### 1.4 短縮カラム名(実レスポンスで確認、v2の実際の仕様)
+
+Ver.8.5作成時点の想定(`CompanyName`・`MarketCode`等の長い名前)は誤りだった。
+実際のレスポンスは以下のような短縮名を使う:
+
+| 実際のカラム名 | 意味 |
+|---|---|
+| `CoName`/`CoNameEn` | 会社名(和文/英文) |
+| `Mkt`/`MktNm` | 市場区分コード/名称(グロースは`"0113"`) |
+| `S33`/`S33Nm` | 業種33区分コード/名称 |
+| `O`/`H`/`L`/`C` | 日足の始値・高値・安値・終値 |
+| `Vo`/`Va` | 出来高/売買代金 |
+| `UL`/`LL` | ストップ高/ストップ安フラグ("1"で張り付き) |
+| `AdjFactor`/`Adj*` | 分割調整係数・調整後四本値・調整後出来高 |
+| `MktCap` | 時価総額(百万円) |
+| `ExRT` | 権利調整比率 |
+| `ShOutFY`/`AvgSh` | 発行済株式数(期末)/平均株式数 |
+| `DiscDate`/`DiscTime` | 開示日・開示時刻 |
+
+`jquants_client.py`の`ListedInfo`/`DailyBar`/`ValuationRow`/`EarningsDateRow`
+データクラスはこの実際のカラム名に合わせて全面的に書き直した。
+
+### 1.5 上場廃止の判定方法を訂正
+
+Ver.8.5までは「市場区分コード"9"=上場廃止」という**未確認の仮定**で実装していたが、
+実際のv2 `equities/master`レスポンスにはそのようなコードは存在しない。
+**上場廃止を示す明示的なフラグは無く**、「ある日付のスナップショットに銘柄が存在する
+こと」自体が「その日時点で上場していたこと」を意味し、上場廃止は「後の日付の
+スナップショットに存在しなくなる」ことで暗黙的に表現される。`ListedInfo.is_delisted`
+は現在常にFalseを返す(誤ったフラグより、判定しないことを明示する方が安全)。
+生存者バイアスの解消は、`universe.build_point_in_time_universe()`に複数の日付の
+スナップショットを渡すことで実現する(各日付ごとに独立にその日時点の在籍銘柄を
+確定するため、後から上場廃止になった銘柄も、廃止前の日付では正しく含まれる)。
+
+### 1.6 レート制限・キャッシュ・再開・429リトライ
+
+本人の指示に基づき、無料プランのレート制限を「毎分5回」として実装した(公式の
+数値表は本セッションでは確認できていないため安全側の暫定値)。
+
+- `jquants_client.RateLimiter`: 直近60秒間の呼び出し回数をスライディングウィンドウで
+  数え、上限に達していれば必要な分だけ待機する。
+- `jquants_client._get()`: 呼び出し内容(エンドポイント+パラメータ)ごとに
+  `cache/jquants/`にレスポンスをキャッシュする。同じ呼び出しを再実行してもキャッシュ
+  があればネットワークに接続しない(途中中断後の再開、レート制限の節約)。
+  `force_refresh=True`で強制再取得できる。
+- HTTP 429(レート制限超過)を受けた場合、`Retry-After`ヘッダーがあればその秒数、
+  無ければ指数バックオフ(5秒→10秒→20秒...)で最大5回まで自動リトライする。
+
+## 2. 時価総額50〜300億円の判定方法(Ver.8.6で確定)
+
+当初の想定(「発行済株式数×当時の株価を自前で計算する」)よりも単純な方法が
+実際に使えることが分かった。`/v2/equities/bars/daily`の`MktCap`列が、**その日の
+時価総額(百万円)を直接返す。** 50〜300億円は5,000〜30,000(百万円)に相当する。
+
+`universe.market_cap_jpy_by_code_from_daily_bars(daily_bars_by_code, as_of_date)`を
+新設し、as_of_date**以前**で最も新しいバーのMktCap列のみを使う(先読み防止、
+as_of_dateより後のバーは一切参照しない)よう実装した(単体テスト済み)。
+
+発行済株式数そのもの(`/v2/fins/summary`の`ShOutFY`)は、MktCapが欠損している
+場合のフォールバックや、株式分割時の株数調整の検証に使う想定。
+
+## 3. 戦略A・Cのデータ区別(継続、変更なし)
 
 - 戦略A: 市場予想比(`surprise_pct_vs_consensus`)と会社予想比
   (`surprise_pct_vs_guidance`)は`fundamentals.EarningsEvent`で既に分離されている。
-  市場コンセンサスはEDINET・J-Quantsのどちらにも存在しないため、
+  市場コンセンサスはEDINET・J-Quantsのどちらにも存在しない(`/equities/valuation`の
+  `FwdEPS`も会社予想ベースと推定され、アナリスト予想と混同しないよう注記済み)。
   `surprise_pct_vs_consensus`は今後もデータ源が無い限り常にNoneになる。
 - 戦略C: 官公庁の公式発表データ源は簡易調査のみで未確定(DATA_AUDIT.md 1.5c)。
+  TDnet・東証上場会社情報サービス・企業公式IRを補完情報源とする方針(本人指示)。
   深い調査は依然未実施。
+
+## 4. EDINET(参考、現在は必須依存から除外)
+
+EDINETは本人が登録済みだがログインできないため、当面利用しない。
+`edinet_client.py`は変更していない(API v2テンプレート、EDINET_API_KEY任意)。
+パイプライン(`report.py`等)はEDINETを一切importしておらず、構造的にEDINET無しで
+動作する(確認済み)。EDINETのログイン問題が解消した場合に備え、テンプレート自体は
+削除せず維持する。

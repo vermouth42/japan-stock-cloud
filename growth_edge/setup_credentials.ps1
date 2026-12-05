@@ -1,27 +1,36 @@
-# setup_credentials.ps1 — EDINET/J-Quants認証情報をgrowth_edge/.envへ安全に保存する(Ver.8.5)
+# setup_credentials.ps1 - Save EDINET/J-Quants API keys into growth_edge\.env safely (Ver.8.6)
 #
-# **このスクリプトは本人が自分の端末のPowerShellで直接実行すること。**
-# Claude Codeのツール経由では(標準入力が塞がれているため)実行できない設計にしている。
+# Run this yourself in your own PowerShell window. Claude Code's tool calls cannot
+# run this script, because their stdin is redirected to the null device and cannot
+# answer an interactive hidden-input prompt (Read-Host -AsSecureString).
 #
-# - 入力時にキーを画面表示しない(Read-Host -AsSecureString)
-# - 保存先はgrowth_edge/.env(.gitignoreで除外済み、コミットされない)
-# - 既存の値がある場合は上書き前に確認する(不用意な上書きを防ぐ)
-# - このスクリプト自身は値をログに出力しない
+# Design points (Ver.8.6):
+#   - Written for Windows PowerShell 5.1 (no PS7-only syntax).
+#   - All on-screen text is plain ASCII (avoids console mojibake on cp932 Windows
+#     terminals, and keeps the script readable regardless of locale).
+#   - JQUANTS_API_KEY is the required key. EDINET_API_KEY is now OPTIONAL: press
+#     Enter to skip it if you do not have (or cannot log in to) an EDINET key yet.
+#     The rest of the pipeline runs on J-Quants alone.
+#   - Values are never echoed to the screen or written to any log.
+#   - Saved as UTF-8 WITHOUT a byte-order mark (BOM), because Set-Content's default
+#     UTF-8 on PowerShell 5.1 adds a BOM that can corrupt the first KEY= line.
+#   - Confirms .env is excluded from Git before writing anything.
+#   - Will not silently overwrite an existing key; asks y/N first.
 #
-# 実行方法(このファイルがあるgrowth_edge/ディレクトリで):
+# Usage (from the growth_edge directory):
 #   powershell -ExecutionPolicy Bypass -File .\setup_credentials.ps1
 
 $envPath = Join-Path $PSScriptRoot ".env"
 
-# .gitignoreで本当に除外されているか確認する(安全確認)
-$gitCheck = & git check-ignore -q $envPath 2>$null
+# Confirm .env is really excluded from Git before writing any secret into it.
+$null = & git check-ignore -q $envPath 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning ".envが.gitignoreで除外されているか確認できませんでした。コミット前に`git status`で.envが含まれていないことを必ず確認してください。"
+    Write-Warning ".env may not be excluded by .gitignore. Run 'git status' before committing and make sure .env is NOT listed."
 }
 
 $existing = @{}
 if (Test-Path $envPath) {
-    Get-Content $envPath | ForEach-Object {
+    Get-Content -Path $envPath -Encoding UTF8 | ForEach-Object {
         if ($_ -match '^\s*([^#=]+?)\s*=\s*(.*)$') {
             $existing[$matches[1]] = $matches[2]
         }
@@ -29,42 +38,57 @@ if (Test-Path $envPath) {
 }
 
 function Read-SecretValue {
-    param([string]$Name, [string]$PromptText)
+    param([string]$Name, [string]$PromptText, [bool]$Optional = $false)
 
     if ($existing.ContainsKey($Name) -and $existing[$Name]) {
-        $resp = Read-Host "$Name は既に設定済みです。上書きしますか？ (y/N)"
+        $resp = Read-Host "$Name is already set. Overwrite it? (y/N)"
         if ($resp -ne 'y' -and $resp -ne 'Y') {
-            Write-Host "$Name は変更しません。"
+            Write-Host "$Name left unchanged."
             return $existing[$Name]
         }
     }
+
     $secure = Read-Host -AsSecureString $PromptText
     $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try {
-        return [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+        $value = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
     } finally {
         [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
     }
+
+    if ([string]::IsNullOrEmpty($value) -and $Optional) {
+        Write-Host "$Name skipped (optional, left blank)."
+        return $null
+    }
+    return $value
 }
 
-Write-Host "=== EDINET ==="
-$edinetKey = Read-SecretValue -Name "EDINET_API_KEY" -PromptText "EDINET APIキー(マイページで発行したサブスクリプションキー)"
+Write-Host "=== J-Quants (required) ==="
+Write-Host "Get your API key at https://jpx-jquants.com/en/dashboard"
+$jqApiKey = Read-SecretValue -Name "JQUANTS_API_KEY" -PromptText "J-Quants API key" -Optional $false
 
 Write-Host ""
-Write-Host "=== J-Quants ==="
-Write-Host "(Ver.8.5: J-QuantsはAPIキー方式(v2)に移行しました。https://jpx-jquants.com/en/dashboard でAPIキーを発行してください)"
-$jqApiKey = Read-SecretValue -Name "JQUANTS_API_KEY" -PromptText "J-Quants APIキー"
+Write-Host "=== EDINET (optional) ==="
+Write-Host "EDINET is no longer required. Press Enter to skip if you do not have a working key."
+$edinetKey = Read-SecretValue -Name "EDINET_API_KEY" -PromptText "EDINET API key (optional, Enter to skip)" -Optional $true
 
-$existing["EDINET_API_KEY"] = $edinetKey
-$existing["JQUANTS_API_KEY"] = $jqApiKey
+if ($jqApiKey) { $existing["JQUANTS_API_KEY"] = $jqApiKey }
+if ($edinetKey) { $existing["EDINET_API_KEY"] = $edinetKey }
 
 $lines = foreach ($key in $existing.Keys) { "$key=$($existing[$key])" }
-Set-Content -Path $envPath -Value $lines -Encoding utf8 -Force
+
+# Write UTF-8 WITHOUT a BOM (System.Text.UTF8Encoding($false)), unlike
+# Set-Content's default on PowerShell 5.1, which writes a BOM and can corrupt
+# the first KEY= line when read back by other tools.
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllLines($envPath, [string[]]$lines, $utf8NoBom)
 
 Write-Host ""
-Write-Host "保存しました: $envPath"
-Write-Host "このファイルはGit管理対象外です(.gitignore済み)。内容は画面にも表示していません。"
+Write-Host "Saved to: $envPath"
+Write-Host "This file is excluded from Git. Its contents were never shown on screen."
 Write-Host ""
-Write-Host "次に、以下を実行して実際の接続を確認してください:"
-Write-Host "  python edinet_client.py 2026-11-20"
+Write-Host "Next, verify the connection:"
 Write-Host "  python jquants_client.py"
+if ($edinetKey) {
+    Write-Host "  python edinet_client.py 2026-11-20"
+}

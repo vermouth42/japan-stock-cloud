@@ -199,6 +199,29 @@ def load_latest_snapshot(directory: str | Path = UNIVERSES_DIR) -> dict | None:
     return json.loads(files[-1].read_text(encoding="utf-8"))
 
 
+def market_cap_jpy_by_code_from_daily_bars(
+    daily_bars_by_code: dict[str, list],  # {"code": [jquants_client.DailyBar, ...]}
+    as_of_date: str,
+) -> dict[str, float]:
+    """J-Quants /v2/equities/bars/daily のMktCap列(単位:百万円、Ver.8.6で実通信を
+    確認済み)から、as_of_date時点の時価総額(円)を銘柄ごとに求める。
+
+    指示書「過去時点の発行済株式数と当時の株価に基づき、今日時点の値を遡及適用
+    しない」への対応として、**as_of_date以前で最も新しいバーのみ**を使う
+    (as_of_dateより後のバーは一切参照しない=先読み防止)。ちょうどその日の
+    バーが無い場合(休場日等)は、直前の既知の値をそのまま使う
+    (Ver.8.5のmark-to-market欠損日carry forwardと同じ考え方)。
+    """
+    out: dict[str, float] = {}
+    for code, bars in daily_bars_by_code.items():
+        candidates = [b for b in bars if b.date <= as_of_date and b.market_cap_million_jpy is not None]
+        if not candidates:
+            continue
+        latest = max(candidates, key=lambda b: b.date)
+        out[code] = latest.market_cap_million_jpy * 1_000_000
+    return out
+
+
 def build_point_in_time_universe(
     listed_info_by_date: dict[str, list],  # {"YYYY-MM-DD": [jquants_client.ListedInfo, ...]}
     *,

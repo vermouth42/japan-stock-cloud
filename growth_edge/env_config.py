@@ -21,7 +21,9 @@ def load_local_env(path: str | Path | None = None) -> None:
     env_path = Path(path) if path else Path(__file__).resolve().parent / ".env"
     if not env_path.exists():
         return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig: PowerShellのSet-Content既定(UTF-8 with BOM)で書かれた.envでも、
+    # 先頭キー名にBOM(﻿)が混入して最初の変数が読み込めなくなる事故を防ぐ。
+    for line in env_path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
