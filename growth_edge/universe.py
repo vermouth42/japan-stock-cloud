@@ -29,7 +29,11 @@ from pathlib import Path
 
 JPX_LIST_URL = "https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xlsx"
 GROWTH_DOMESTIC_LABEL = "グロース（内国株式）"
-CODE_PATTERN = re.compile(r"(?:[0-9]{4}|[0-9]{3}[A-Z])")
+# Ver.8.7: 旧来の4桁数字コード(JPX公式一覧、例:"1301")に加え、2024年以降のTSE
+# 英数字コード改革後の5桁コード(J-Quants、例:"130A0"=英字を含む4桁issue code+
+# 末尾の単位区分"0"、または"14010"のような5桁数字)も許容する。数字を1文字以上
+# 含む4〜5文字の英数字(大文字)として定義する(数字を含まない純英字列は誤りとして拒否)。
+CODE_PATTERN = re.compile(r"(?=[0-9A-Z]*[0-9])[0-9A-Z]{4,5}")
 UNIVERSES_DIR = Path(__file__).resolve().parent / "universes"
 
 SCHEMA_VERSION = 1
@@ -202,24 +206,63 @@ def load_latest_snapshot(directory: str | Path = UNIVERSES_DIR) -> dict | None:
 def market_cap_jpy_by_code_from_daily_bars(
     daily_bars_by_code: dict[str, list],  # {"code": [jquants_client.DailyBar, ...]}
     as_of_date: str,
+    *,
+    max_staleness_days: int = 7,
+    strictly_before: bool = False,
 ) -> dict[str, float]:
     """J-Quants /v2/equities/bars/daily のMktCap列(単位:百万円、Ver.8.6で実通信を
     確認済み)から、as_of_date時点の時価総額(円)を銘柄ごとに求める。
 
     指示書「過去時点の発行済株式数と当時の株価に基づき、今日時点の値を遡及適用
-    しない」への対応として、**as_of_date以前で最も新しいバーのみ**を使う
-    (as_of_dateより後のバーは一切参照しない=先読み防止)。ちょうどその日の
-    バーが無い場合(休場日等)は、直前の既知の値をそのまま使う
-    (Ver.8.5のmark-to-market欠損日carry forwardと同じ考え方)。
+    しない」への対応として、**as_of_date以前(strictly_before=Trueならas_of_date
+    より前)で最も新しいバーのみ**を使う(as_of_dateより後のバーは一切参照しない
+    =先読み防止)。ちょうどその日のバーが無い場合(休場日等)は、直前の既知の値を
+    使う(Ver.8.5のmark-to-market欠損日carry forwardと同じ考え方)が、
+    **max_staleness_daysを超えて古い値は採用しない**(指示書「欠損時価総額の
+    無期限carry forwardは禁止する」への対応。長期間売買停止・データ欠落している
+    銘柄を、古い時価総額のまま無期限に対象範囲内と判定してしまう事故を防ぐ)。
+
+    strictly_before=Trueは、ある取引日の**寄付き時点**の判断に使う場合に指定する
+    (指示書「寄付き時点の判断に当日終値ベースの時価総額を使用しない」への対応。
+    当日の終値はまだ確定していないため、寄付き時点ではas_of_date自身のバーを
+    使ってはならない)。寄付き時点の用途には market_cap_jpy_by_code_at_open()
+    を使う方が安全(下記、呼び出し忘れを防ぐため常にstrictly_before=Trueを強制する)。
     """
+    from datetime import date as _date
+
+    as_of = _date.fromisoformat(as_of_date)
     out: dict[str, float] = {}
     for code, bars in daily_bars_by_code.items():
-        candidates = [b for b in bars if b.date <= as_of_date and b.market_cap_million_jpy is not None]
+        if strictly_before:
+            candidates = [b for b in bars if b.date < as_of_date and b.market_cap_million_jpy is not None]
+        else:
+            candidates = [b for b in bars if b.date <= as_of_date and b.market_cap_million_jpy is not None]
         if not candidates:
             continue
         latest = max(candidates, key=lambda b: b.date)
+        staleness = (as_of - _date.fromisoformat(latest.date)).days
+        if staleness > max_staleness_days:
+            continue  # 古すぎる値は「欠損」として扱う(無期限carry forward禁止)
         out[code] = latest.market_cap_million_jpy * 1_000_000
     return out
+
+
+def market_cap_jpy_by_code_at_open(
+    daily_bars_by_code: dict[str, list],
+    trading_date: str,
+    *,
+    max_staleness_days: int = 7,
+) -> dict[str, float]:
+    """trading_dateの**寄付き時点**で使って良い時価総額(円)を銘柄ごとに求める。
+
+    trading_date自身のバー(その日の終値ベースのMktCap)は、寄付き時点では未確定
+    であるため絶対に使わない(strictly_before=Trueを強制)。指示書「寄付き時点の
+    判断に当日終値ベースの時価総額を使用しない」への直接対応。
+    """
+    return market_cap_jpy_by_code_from_daily_bars(
+        daily_bars_by_code, trading_date,
+        max_staleness_days=max_staleness_days, strictly_before=True,
+    )
 
 
 def build_point_in_time_universe(
@@ -247,3 +290,38 @@ def build_point_in_time_universe(
             if not info.is_delisted and info.market_code_name == market_segment_name
         })
     return out
+
+
+def diff_master_snapshots(
+    earlier_codes: set[str],
+    later_codes: set[str],
+    *,
+    earlier_fetch_ok: bool = True,
+    later_fetch_ok: bool = True,
+) -> dict:
+    """2つの時点のmasterスナップショット(ある市場区分の銘柄コード集合)を比較し、
+    新規上場・上場廃止(または市場変更によるセグメント離脱)の候補を求める
+    (指示書「当時の市場区分、上場廃止、新規上場、市場変更を反映する」)。
+
+    **指示書「マスタからの消失を単純に上場廃止と断定せず、取得欠損と区別する」**
+    への対応として、earlier_fetch_ok/later_fetch_okのいずれかがFalse
+    (そのスナップショット自体の取得が失敗・不完全だった)場合は、消失/新規出現を
+    一切断定せず、`status="fetch_incomplete"`として候補リストを空のまま返す。
+    取得が両方成功していた場合のみ、消失=上場廃止・市場変更の**候補**
+    (確定ではない、EDINET等の開示で裏付けが望ましい)、新規出現=新規上場・
+    市場変更の**候補**として報告する。
+    """
+    if not earlier_fetch_ok or not later_fetch_ok:
+        return {
+            "status": "fetch_incomplete",
+            "delisted_or_moved_out_candidates": [],
+            "newly_listed_or_moved_in_candidates": [],
+            "note": "いずれかのスナップショット取得が不完全なため、差分を判定しない"
+                    "(取得欠損を上場廃止と誤判定しないため)。",
+        }
+    return {
+        "status": "ok",
+        "delisted_or_moved_out_candidates": sorted(earlier_codes - later_codes),
+        "newly_listed_or_moved_in_candidates": sorted(later_codes - earlier_codes),
+        "unchanged_count": len(earlier_codes & later_codes),
+    }

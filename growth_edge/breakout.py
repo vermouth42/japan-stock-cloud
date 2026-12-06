@@ -70,6 +70,11 @@ def detect_breakout_signals(
     require_vcp_volume: bool = False,
     require_near_support: bool = False,
     support_atr_multiple: float = 3.0,
+    breakout_mode: str = "rolling",  # "rolling"(breakout_lookback日高値) | "year_to_date"(年初来高値)
+    require_cup_with_handle: bool = False,
+    benchmark_bars_by_date: dict[str, float] | None = None,
+    min_relative_strength: float | None = None,
+    relative_strength_lookback: int = 63,
 ) -> list[BreakoutSignal]:
     """1銘柄分のbars(古い→新しい)から、ブレイクアウト・シグナルの日を全て検出する。
     ma_periods=Noneでトレンド整列フィルタを無効化できる(感応度分析用)。
@@ -79,6 +84,20 @@ def detect_breakout_signals(
     Ver.8.4で最初と最後だけでなく全区間を確認するよう修正、VCP_VALIDATION_REPORT.md)。
     require_vcp_volume=Trueを併用すると、値幅だけでなく出来高も段階的に収縮している
     ことを追加で要求する(VCP+出来高収縮の個別検証用)。
+
+    Ver.8.7で追加(指示書5章の比較対象を拡張):
+    - breakout_mode="year_to_date": 固定ウィンドウ(breakout_lookback日)ではなく、
+      暦年でリセットされる年初来高値(technicals.is_year_to_date_high_breakout)を
+      ブレイク判定に使う。
+    - require_cup_with_handle=True: technicals.detect_cup_with_handle()が
+      is_valid=Trueと判定した場合のみ通す(カップウィズハンドルの定量近似、
+      breakout.pyの冒頭docstringに記載した旧来のconsolidation_range近似に代わる
+      より直接的な近似。画像的なパターン認識ではなく明示した閾値による判定である
+      ことは変わらない)。
+    - min_relative_strength: 指定すると、benchmark_bars_by_date(日付→ベンチマーク
+      終値)に対する相対強度(technicals.relative_strength_vs_benchmark)が
+      この値以上の場合のみ通す。benchmark_bars_by_date未指定時はこのフィルタは
+      無効(捏造データで代替しない)。
     """
     min_required = breakout_lookback if ma_periods is None else max(breakout_lookback, max(ma_periods))
     if len(bars) < min_required + 1:
@@ -92,7 +111,14 @@ def detect_breakout_signals(
         ma_long = tech.sma(close_series, ma_periods[2])
     rel_vol = tech.relative_volume(bars, lookback=25)
     atr_series = tech.atr(bars, period=14)
-    breakout_flags = tech.is_new_high_breakout(bars, lookback=breakout_lookback, tolerance_pct=0.1)
+    if breakout_mode == "year_to_date":
+        breakout_flags = tech.is_year_to_date_high_breakout(bars, tolerance_pct=0.1)
+    else:
+        breakout_flags = tech.is_new_high_breakout(bars, lookback=breakout_lookback, tolerance_pct=0.1)
+    rs_series = (
+        tech.relative_strength_vs_benchmark(bars, benchmark_bars_by_date, lookback=relative_strength_lookback)
+        if min_relative_strength is not None and benchmark_bars_by_date else None
+    )
 
     signals: list[BreakoutSignal] = []
     for i in range(len(bars)):
@@ -120,6 +146,15 @@ def detect_breakout_signals(
                 continue  # 全区間が段階的に値幅収縮していない(VCPパターンではない)
             if require_vcp_volume and not vcp_analysis.is_volume_contracting:
                 continue  # 出来高が段階的に収縮していない
+
+        if require_cup_with_handle:
+            cup_analysis = tech.detect_cup_with_handle(bars[:i + 1])
+            if cup_analysis is None or not cup_analysis.is_valid:
+                continue  # カップウィズハンドルの定量条件を満たさない
+
+        if rs_series is not None:
+            if rs_series[i] is None or rs_series[i] < min_relative_strength:
+                continue  # その日のベンチマーク比較ができない、または基準未満
 
         entry_price = float(bars[i]["close"])
         atr_value = atr_series[i]

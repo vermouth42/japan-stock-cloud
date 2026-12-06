@@ -69,10 +69,23 @@ class DisclosureEvent:
 
 
 def _tdnet_code_to_security_code(tdnet_code: str) -> str | None:
-    """TDnetの5桁コード(末尾0埋め)を4文字の証券コードへ変換する(数字銘柄のみ対応)。"""
-    if len(tdnet_code) == 5 and tdnet_code.endswith("0"):
-        return tdnet_code[:4]
-    return None
+    """TDnetの5桁コード(末尾0埋め)を証券コードへ変換する。
+
+    Ver.8.7での訂正: 旧来の4桁数字コード(例:"36920"→"3692")は末尾の0を
+    取り除いた4桁形式に変換する(既存の互換性、JPX公式一覧由来のユニバースが
+    4桁形式のため)。一方、2024年以降のTSE英数字コード改革後の銘柄(例:"130A0")を
+    同じ規則で4文字に切り詰めると"130A"という**実在しない**コードになってしまう
+    (J-Quantsの実レスポンスで確認した正式なCode値は"130A0"の5桁表記、
+    API_CONNECTION_REPORT.md参照)。先頭4文字が数字のみの場合に限り4桁形式へ
+    変換し、英字を含む場合は5桁のまま返す(指示書「4桁・5桁・英字を含む銘柄コードの
+    正規化を検証する」への対応)。
+    """
+    if len(tdnet_code) != 5 or not tdnet_code.endswith("0"):
+        return None
+    prefix = tdnet_code[:4]
+    if prefix.isdigit():
+        return prefix
+    return tdnet_code
 
 
 def fetch_day(yyyymmdd: str, *, max_pages: int = 10, timeout: int = 20) -> list[DisclosureEvent]:

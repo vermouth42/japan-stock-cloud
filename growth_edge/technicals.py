@@ -307,3 +307,155 @@ def has_upper_wick_rejection(bar: dict, wick_ratio_threshold: float = 0.4) -> bo
     body_top = max(o, c)
     upper_wick = h - body_top
     return (upper_wick / full_range) >= wick_ratio_threshold
+
+
+def is_year_to_date_high_breakout(bars: list[dict], tolerance_pct: float = 0.1) -> list[bool]:
+    """年初来高値ブレイク(Ver.8.7、指示書5章)。is_new_high_breakout(ローリング
+    lookback日数)とは異なり、**当該カレンダー年の1月1日以降**の最高値を基準とする
+    (暦年の途中でリセットされる、52週高値等の固定ウィンドウとは別の概念)。
+    年の最初の営業日は「その日自身が年初来高値」として扱う(Trueにはしない、
+    比較対象が無いため)。
+    """
+    out: list[bool] = []
+    year_high = float("-inf")
+    current_year = None
+    for b in bars:
+        year = b["date"][:4]
+        if year != current_year:
+            current_year = year
+            year_high = float("-inf")
+        high = float(b["high"])
+        close = float(b["close"])
+        is_breakout = year_high > float("-inf") and close >= year_high * (1 - tolerance_pct / 100)
+        out.append(is_breakout)
+        year_high = max(year_high, high)
+    return out
+
+
+def relative_strength_vs_benchmark(
+    bars: list[dict], benchmark_bars_by_date: dict[str, float], *, lookback: int = 63,
+) -> list[float | None]:
+    """ベンチマーク指数(日経平均・東証グロース250等)に対する相対強度(Ver.8.7、
+    指示書5章)。lookback営業日の累積リターン(個別銘柄 ÷ ベンチマーク)を単純な
+    RS指標として返す(1.0超=ベンチマークに対して相対的に強い)。
+
+    IBD(Investor's Business Daily)のRS Rating(全銘柄中の百分位ランク)のような
+    「市場全体を母集団にした相対順位」は、本関数単体では計算しない(呼び出し側で
+    複数銘柄のRS値をランク付けする必要がある)。本関数はその元になる個別銘柄の
+    相対パフォーマンス比率のみを提供する。
+
+    benchmark_bars_by_date: {"YYYY-MM-DD": 終値} 形式の辞書(日付が無い日は
+    直前の既知の値を使わず、その日のRSはNoneとする。欠損を無期限補完しない)。
+    """
+    close_series = closes(bars)
+    out: list[float | None] = []
+    for i, b in enumerate(bars):
+        if i < lookback:
+            out.append(None)
+            continue
+        past_date = bars[i - lookback]["date"]
+        cur_date = b["date"]
+        bench_past = benchmark_bars_by_date.get(past_date)
+        bench_cur = benchmark_bars_by_date.get(cur_date)
+        if bench_past is None or bench_cur is None or bench_past == 0 or close_series[i - lookback] == 0:
+            out.append(None)
+            continue
+        stock_return = close_series[i] / close_series[i - lookback]
+        bench_return = bench_cur / bench_past
+        out.append(stock_return / bench_return if bench_return != 0 else None)
+    return out
+
+
+@dataclass
+class CupWithHandleAnalysis:
+    cup_depth_pct: float
+    cup_duration_sessions: int
+    handle_depth_pct: float
+    handle_duration_sessions: int
+    handle_forms_in_upper_half: bool
+    is_valid: bool
+
+
+def detect_cup_with_handle(
+    bars: list[dict], *,
+    cup_lookback: int = 130,
+    min_cup_duration: int = 35,
+    max_cup_duration: int = 325,
+    min_cup_depth_pct: float = 12.0,
+    max_cup_depth_pct: float = 35.0,
+    max_handle_duration: int = 10,
+    min_handle_depth_pct: float = 3.0,
+    max_handle_depth_pct: float = 15.0,
+) -> CupWithHandleAnalysis | None:
+    """カップウィズハンドルの簡易定量判定(Ver.8.7、指示書5章)。
+
+    一般に説明される目安(William O'Neil/CANSLIM系の解説でよく言及される、
+    カップの深さ12-33%・期間7-65週、ハンドルの深さ5-15%・期間1-2週程度)を
+    参考に、以下のように定量化した近似であり、画像的なパターン認識ではない
+    (指示書「誤った精度の印象を与えない」、DECISION_LOG.mdのエリオット波動
+    見送りと同じ考え方で、閾値を全て明示し、画像認識のような曖昧な判定は行わない)。
+
+    1. 直近cup_lookback営業日の中から「左側の高値」(ウィンドウの最初の方の最高値)
+       を探す。
+    2. 左側高値から現在までの間の最安値を「カップの底」とし、深さ(%)と期間
+       (営業日数)がmin/max_cup_duration・min/max_cup_depth_pctの範囲内か確認する。
+    3. カップの底から直近までを「ハンドル」とみなし、直近の戻り高値からの下落(%)
+       と期間がmax_handle_duration・min/max_handle_depth_pctの範囲内か、かつ
+       ハンドルの値動きがカップの上半分(左側高値と底の中間より上)で起きているかを
+       確認する。
+
+    該当するデータが無い(bars不足)場合はNoneを返す。is_valid=Falseは「カップ
+    らしき形はあるが、全条件を満たさない」ことを示す(呼び出し側はis_validのみで
+    判定すればよい)。
+    """
+    if len(bars) < cup_lookback:
+        return None
+    window = bars[-cup_lookback:]
+    highs = [float(b["high"]) for b in window]
+    lows = [float(b["low"]) for b in window]
+
+    left_high_idx = highs.index(max(highs[: max(1, cup_lookback // 3)]))
+    left_high = highs[left_high_idx]
+
+    post_left = lows[left_high_idx:]
+    if len(post_left) < 2:
+        return None
+    bottom_offset = post_left.index(min(post_left))
+    bottom_idx = left_high_idx + bottom_offset
+    cup_bottom = lows[bottom_idx]
+
+    cup_depth_pct = (left_high - cup_bottom) / left_high * 100 if left_high > 0 else 0.0
+
+    # カップの「右側」は底から直近高値(回復のピーク)までで、そこから先が
+    # ハンドルになる。底からそのまま末尾までをハンドルにすると、カップの右側の
+    # 回復区間(底から左側高値近くまで戻る過程)までハンドルに含んでしまう
+    # (ハンドルの定義上の誤り)ため、回復ピークを別途特定する。
+    right_side = window[bottom_idx:]
+    right_high_offset = max(range(len(right_side)), key=lambda j: float(right_side[j]["high"]))
+    cup_end_idx = bottom_idx + right_high_offset
+    cup_duration = cup_end_idx - left_high_idx
+
+    handle_window = window[cup_end_idx:]
+    if len(handle_window) < 2:
+        return None
+    handle_high = max(float(b["high"]) for b in handle_window)
+    handle_low = min(float(b["low"]) for b in handle_window)
+    handle_duration = len(handle_window) - 1
+    handle_depth_pct = (handle_high - handle_low) / handle_high * 100 if handle_high > 0 else 0.0
+
+    cup_midpoint = (left_high + cup_bottom) / 2
+    handle_forms_in_upper_half = handle_low >= cup_midpoint
+
+    is_valid = (
+        min_cup_duration <= cup_duration <= max_cup_duration
+        and min_cup_depth_pct <= cup_depth_pct <= max_cup_depth_pct
+        and handle_duration <= max_handle_duration
+        and min_handle_depth_pct <= handle_depth_pct <= max_handle_depth_pct
+        and handle_forms_in_upper_half
+    )
+
+    return CupWithHandleAnalysis(
+        cup_depth_pct=cup_depth_pct, cup_duration_sessions=cup_duration,
+        handle_depth_pct=handle_depth_pct, handle_duration_sessions=handle_duration,
+        handle_forms_in_upper_half=handle_forms_in_upper_half, is_valid=is_valid,
+    )

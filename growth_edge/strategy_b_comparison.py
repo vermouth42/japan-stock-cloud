@@ -29,6 +29,11 @@ VARIANTS = {
     "B2_60日高値ブレイク": dict(breakout_lookback=60),
     "B3_52週高値ブレイク(既定)": dict(breakout_lookback=252),
     "B4_VCP収縮": dict(breakout_lookback=252, require_vcp=True),
+    # Ver.8.7追加(指示書5章「20・60・120日・52週高値、年初来高値、カップウィズハンドル、
+    # MA20/100/200、ATR・ボラティリティ収縮、出来高急増、相対強度、押し目」の拡張比較)。
+    "B6_120日高値ブレイク": dict(breakout_lookback=120),
+    "B7_年初来高値ブレイク": dict(breakout_mode="year_to_date"),
+    "B8_カップウィズハンドル(52週)": dict(breakout_lookback=252, require_cup_with_handle=True),
 }
 
 
@@ -165,6 +170,28 @@ if __name__ == "__main__":
         "pooled": run_variant_pooled(universe_bars, support_signals, risk_cfg_halt_on, exec_cfg),
     }
     out["addons"]["浮動株回転率フィルタ"] = {"status": "データ未接続のため検証不可(DATA_AUDIT.md)"}
+
+    # Ver.8.7追加: 相対強度フィルタ(指示書5章)。ベンチマークに対する相対強度が
+    # min_relative_strength以上のブレイクのみに絞る。日経平均・東証グロース250
+    # (2516ETF近似)の2種類で比較する。
+    nikkei_by_date = {b["date"]: float(b["close"]) for b in nikkei_bars} if nikkei_bars else {}
+    growth250_by_date = {b["date"]: float(b["close"]) for b in growth250_bars} if growth250_bars else {}
+    rs_variants = {
+        "相対強度フィルタ_日経平均比(RS>=1.0)": nikkei_by_date,
+        "相対強度フィルタ_東証グロース250比(RS>=1.0)": growth250_by_date,
+    }
+    for name, bench in rs_variants.items():
+        if not bench:
+            out["addons"][name] = {"status": "ベンチマークデータ未接続のため検証不可"}
+            continue
+        rs_signals = generate_signals_for_variant(
+            universe_bars, dict(VARIANTS["B3_52週高値ブレイク(既定)"],
+                                 min_relative_strength=1.0, benchmark_bars_by_date=bench))
+        out["addons"][name] = {
+            "signals_after_filter": len(rs_signals),
+            "pooled": run_variant_pooled(universe_bars, rs_signals, risk_cfg_halt_on, exec_cfg),
+        }
+        print(name, "signals:", len(rs_signals))
 
     out["utilization"]["B3_52週高値ブレイク(既定)"] = utilization_stats(
         universe_bars, base_signals, risk_cfg_halt_on, exec_cfg)

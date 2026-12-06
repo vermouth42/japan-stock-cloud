@@ -48,8 +48,9 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import env_config
@@ -58,6 +59,56 @@ env_config.load_local_env()  # growth_edge/.env (gitignore済み)があれば読
 
 BASE_URL = "https://api.jquants.com/v2"
 CACHE_DIR = Path(__file__).resolve().parent / "cache" / "jquants"
+
+# Ver.8.7: "date"/"from"/"to"のいずれも指定しない呼び出しは「最新(未確定)データ」
+# を意味する(例: 銘柄マスタをdate無しで呼ぶと「今日時点」の最新スナップショットが
+# 返る)。これは時間が経てば内容が変わり得るため、確定済みの過去日付指定のクエリ
+# (無期限キャッシュ)とは区別し、短いTTLでのみキャッシュする(指示書「日付未指定の
+# 最新データと過去確定データのキャッシュ有効期限を区別する」への対応)。
+_LATEST_DATA_CACHE_TTL_SECONDS = 3600.0  # 1時間
+_TEMPORAL_PARAM_KEYS = ("date", "from", "to")
+
+
+@dataclass
+class _FetchStats:
+    """API取得回数・処理時間・取得件数・欠損率を記録する(指示書2章)。
+    read_db/write_dbのような永続化はせず、プロセス内の簡易カウンタとして持つ。
+    """
+    calls_made: int = 0
+    cache_hits: int = 0
+    retries_429: int = 0
+    errors: int = 0
+    cache_corruption_recovered: int = 0
+    total_wait_seconds: float = 0.0
+    total_network_seconds: float = 0.0
+    rows_fetched_by_path: dict = field(default_factory=dict)
+    empty_responses_by_path: dict = field(default_factory=dict)
+
+    def record_fetch(self, path: str, row_count: int) -> None:
+        self.rows_fetched_by_path[path] = self.rows_fetched_by_path.get(path, 0) + row_count
+        if row_count == 0:
+            self.empty_responses_by_path[path] = self.empty_responses_by_path.get(path, 0) + 1
+
+    def missing_rate_by_path(self) -> dict:
+        """各エンドポイントで「0件応答」が占めた割合(欠損率の簡易指標)。"""
+        out = {}
+        for path, total_rows in self.rows_fetched_by_path.items():
+            empties = self.empty_responses_by_path.get(path, 0)
+            out[path] = {"rows_fetched": total_rows, "empty_responses": empties}
+        return out
+
+    def as_dict(self) -> dict:
+        return {
+            "calls_made": self.calls_made, "cache_hits": self.cache_hits,
+            "retries_429": self.retries_429, "errors": self.errors,
+            "cache_corruption_recovered": self.cache_corruption_recovered,
+            "total_wait_seconds": round(self.total_wait_seconds, 1),
+            "total_network_seconds": round(self.total_network_seconds, 1),
+            "missing_rate_by_path": self.missing_rate_by_path(),
+        }
+
+
+stats = _FetchStats()
 
 # 無料プランで無効(HTTP 403)と確認済みのエンドポイント(確認日2026-12-05)。
 # 呼び出し自体は禁止しない(将来プラン変更時に動作確認できるように)が、
@@ -125,6 +176,42 @@ def _cache_path(path: str, params: dict | None) -> Path:
     return CACHE_DIR / f"{safe_name}.json"
 
 
+def _is_latest_data_query(params: dict | None) -> bool:
+    """date/from/toのいずれも指定されていない呼び出しは「最新(未確定)データ」の
+    問い合わせとみなす(_LATEST_DATA_CACHE_TTL_SECONDS参照)。"""
+    if not params:
+        return True
+    return not any(params.get(k) is not None for k in _TEMPORAL_PARAM_KEYS)
+
+
+def _read_cache(cache_file: Path) -> dict | None:
+    """キャッシュを読む。壊れていれば(JSON解析失敗・想定キー欠如)破損ファイルとして
+    削除し、Noneを返してネットワーク再取得に回す(指示書「キャッシュ破損対策」)。
+    """
+    try:
+        payload = json.loads(cache_file.read_text(encoding="utf-8"))
+        if "data" not in payload or "fetched_at" not in payload:
+            raise ValueError("cache payload missing required keys")
+        return payload
+    except (json.JSONDecodeError, ValueError, OSError):
+        stats.cache_corruption_recovered += 1
+        try:
+            cache_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+
+
+def _write_cache_atomic(cache_file: Path, payload: dict) -> None:
+    """途中で中断されても中間状態のファイルが残らないよう、一時ファイルに書いてから
+    rename(同一ファイルシステム内では原子的)する(指示書「キャッシュ破損対策」)。
+    """
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_file = cache_file.with_suffix(cache_file.suffix + f".tmp{os.getpid()}")
+    tmp_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp_file, cache_file)
+
+
 def _get(
     path: str,
     params: dict | None = None,
@@ -134,42 +221,63 @@ def _get(
     force_refresh: bool = False,
     max_retries: int = 5,
 ) -> dict:
-    """指定エンドポイントを呼び出す。レート制限・ディスクキャッシュ・429リトライに対応する。
+    """指定エンドポイントを呼び出す。レート制限・ディスクキャッシュ・429リトライ・
+    URLエンコード・取得統計(stats)に対応する。
 
     use_cache=True(既定)の場合、同じpath+paramsで過去に取得済みのレスポンスが
     cache/jquants/にあればネットワークに接続せずそれを返す(途中再開・レート制限
     節約のため)。force_refresh=Trueで強制的に再取得する。
+    date/from/toのいずれも指定しない「最新データ」の問い合わせは、
+    _LATEST_DATA_CACHE_TTL_SECONDSを超えたキャッシュを無効とみなし再取得する
+    (確定済みの過去日付指定クエリは無期限にキャッシュする)。
     """
     cache_file = _cache_path(path, params)
     if use_cache and not force_refresh and cache_file.exists():
-        return json.loads(cache_file.read_text(encoding="utf-8"))["data"]
+        cached = _read_cache(cache_file)
+        if cached is not None:
+            is_latest = _is_latest_data_query(params)
+            age = time.time() - cached["fetched_at"]
+            if not is_latest or age <= _LATEST_DATA_CACHE_TTL_SECONDS:
+                stats.cache_hits += 1
+                return cached["data"]
 
     key = _api_key()
     query = ""
     if params:
-        query = "?" + "&".join(f"{k}={v}" for k, v in params.items() if v is not None)
+        # Ver.8.7: 手動の "&".join では値が未エンコードのままURLに入っていた。
+        # urllib.parse.urlencodeで適切にパーセントエンコードする(指示書
+        # 「URLパラメータを適切にエンコードする」)。
+        filtered = {k: v for k, v in params.items() if v is not None}
+        if filtered:
+            query = "?" + urllib.parse.urlencode(filtered)
     url = BASE_URL + path + query
     request = urllib.request.Request(url, headers={"x-api-key": key})
 
     attempt = 0
     while True:
         _rate_limiter.wait_if_needed()
+        stats.calls_made += 1
+        network_start = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
+            stats.total_network_seconds += time.monotonic() - network_start
+            row_count = len(data.get("data", [])) if isinstance(data, dict) else 0
+            stats.record_fetch(path, row_count)
             if use_cache:
-                CACHE_DIR.mkdir(parents=True, exist_ok=True)
-                cache_file.write_text(
-                    json.dumps({"url": url, "fetched_at": time.time(), "data": data},
-                               ensure_ascii=False), encoding="utf-8")
+                _write_cache_atomic(cache_file, {"url": url, "fetched_at": time.time(), "data": data})
             return data
         except urllib.error.HTTPError as error:
+            stats.total_network_seconds += time.monotonic() - network_start
             if error.code == 429 and attempt < max_retries:
+                stats.retries_429 += 1
                 retry_after = error.headers.get("Retry-After") if error.headers else None
                 wait_seconds = float(retry_after) if retry_after else (2 ** attempt) * 5.0
                 time.sleep(wait_seconds)
+                stats.total_wait_seconds += wait_seconds
                 attempt += 1
                 continue
+            stats.errors += 1
             if error.code == 429:
                 raise JQuantsRateLimitExceeded(
                     f"J-Quants rate limit (429) persisted after {max_retries} retries for {path}"
@@ -177,6 +285,8 @@ def _get(
             body = error.read().decode("utf-8", errors="replace") if hasattr(error, "read") else ""
             raise RuntimeError(f"J-Quants request failed: HTTP {error.code} for {path}: {body[:300]}") from error
         except (urllib.error.URLError, TimeoutError) as error:
+            stats.total_network_seconds += time.monotonic() - network_start
+            stats.errors += 1
             raise RuntimeError(f"J-Quants request failed: {error} for {path}") from error
 
 

@@ -1,20 +1,23 @@
-# setup_credentials.ps1 - Save EDINET/J-Quants API keys into growth_edge\.env safely (Ver.8.6)
+# setup_credentials.ps1 - Save EDINET/J-Quants API keys into growth_edge\.env safely (Ver.8.7)
 #
 # Run this yourself in your own PowerShell window. Claude Code's tool calls cannot
 # run this script, because their stdin is redirected to the null device and cannot
 # answer an interactive hidden-input prompt (Read-Host -AsSecureString).
 #
-# Design points (Ver.8.6):
+# Design points:
 #   - Written for Windows PowerShell 5.1 (no PS7-only syntax).
 #   - All on-screen text is plain ASCII (avoids console mojibake on cp932 Windows
 #     terminals, and keeps the script readable regardless of locale).
-#   - JQUANTS_API_KEY is the required key. EDINET_API_KEY is now OPTIONAL: press
-#     Enter to skip it if you do not have (or cannot log in to) an EDINET key yet.
-#     The rest of the pipeline runs on J-Quants alone.
+#   - JQUANTS_API_KEY is the required key. EDINET_API_KEY is OPTIONAL: press Enter
+#     to skip it if you do not have (or cannot log in to) an EDINET key yet.
 #   - Values are never echoed to the screen or written to any log.
 #   - Saved as UTF-8 WITHOUT a byte-order mark (BOM), because Set-Content's default
 #     UTF-8 on PowerShell 5.1 adds a BOM that can corrupt the first KEY= line.
-#   - Confirms .env is excluded from Git before writing anything.
+#   - Ver.8.7: if .env is not confirmed excluded from Git, the script now STOPS
+#     immediately and writes nothing (previously this was only a warning).
+#   - Ver.8.7: if the required JQUANTS_API_KEY ends up blank, the script STOPS
+#     with an error and writes nothing (previously it would silently skip the key
+#     and still print a success message).
 #   - Will not silently overwrite an existing key; asks y/N first.
 #
 # Usage (from the growth_edge directory):
@@ -23,9 +26,13 @@
 $envPath = Join-Path $PSScriptRoot ".env"
 
 # Confirm .env is really excluded from Git before writing any secret into it.
+# Ver.8.7: this is now a hard stop, not a warning. Writing a secret into a file
+# that might end up tracked by Git is exactly the mistake this script exists to
+# prevent, so it must not proceed on an unconfirmed .gitignore match.
 $null = & git check-ignore -q $envPath 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning ".env may not be excluded by .gitignore. Run 'git status' before committing and make sure .env is NOT listed."
+    Write-Error ".env is not confirmed excluded by .gitignore. Refusing to write any secret. Fix .gitignore first, then re-run this script."
+    exit 1
 }
 
 $existing = @{}
@@ -67,12 +74,18 @@ Write-Host "=== J-Quants (required) ==="
 Write-Host "Get your API key at https://jpx-jquants.com/en/dashboard"
 $jqApiKey = Read-SecretValue -Name "JQUANTS_API_KEY" -PromptText "J-Quants API key" -Optional $false
 
+# Ver.8.7: a blank required key must never be treated as a successful setup.
+if ([string]::IsNullOrEmpty($jqApiKey)) {
+    Write-Error "JQUANTS_API_KEY was left blank. This key is required. Nothing was written to .env. Re-run this script and enter a real key."
+    exit 1
+}
+
 Write-Host ""
 Write-Host "=== EDINET (optional) ==="
-Write-Host "EDINET is no longer required. Press Enter to skip if you do not have a working key."
+Write-Host "EDINET is not required. Press Enter to skip if you do not have a working key."
 $edinetKey = Read-SecretValue -Name "EDINET_API_KEY" -PromptText "EDINET API key (optional, Enter to skip)" -Optional $true
 
-if ($jqApiKey) { $existing["JQUANTS_API_KEY"] = $jqApiKey }
+$existing["JQUANTS_API_KEY"] = $jqApiKey
 if ($edinetKey) { $existing["EDINET_API_KEY"] = $edinetKey }
 
 $lines = foreach ($key in $existing.Keys) { "$key=$($existing[$key])" }

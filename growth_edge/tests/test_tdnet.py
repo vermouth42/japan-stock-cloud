@@ -25,6 +25,12 @@ class TdnetCodeConversionTests(unittest.TestCase):
     def test_returns_none_for_non_trailing_zero(self):
         self.assertIsNone(tdnet._tdnet_code_to_security_code("36921"))
 
+    def test_preserves_five_character_code_for_alphanumeric_issue_code(self):
+        # Ver.8.7: 2024年以降のTSE英数字コード(例:"130A0")を旧ルールで4桁に
+        # 切り詰めると"130A"という実在しないコードになってしまう(J-Quantsの
+        # 実際のCode値は5桁の"130A0")。英字を含む場合は5桁のまま返すべき。
+        self.assertEqual(tdnet._tdnet_code_to_security_code("130A0"), "130A0")
+
 
 class TdnetRowParsingTests(unittest.TestCase):
     def test_parses_time_code_name_title(self):

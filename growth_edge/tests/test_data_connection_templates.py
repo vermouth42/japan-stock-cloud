@@ -1,6 +1,8 @@
 import json
 import os
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -9,6 +11,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import edinet_client
 import jquants_client
+
+
+class _FakeResponse:
+    def __init__(self, body: bytes):
+        self._body = body
+        self.status = 200
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
 
 
 class EdinetTemplateTests(unittest.TestCase):
@@ -47,17 +64,6 @@ class JQuantsTemplateTests(unittest.TestCase):
              "S33Nm": "製品", "ScaleCat": "-", "Mkt": "0113", "MktNm": "グロース",
              "Mrgn": "1", "MrgnNm": "信用", "ProdCat": "011"},
         ]}).encode("utf-8")
-
-        class _FakeResponse:
-            def __init__(self, body):
-                self._body = body
-                self.status = 200
-            def read(self):
-                return self._body
-            def __enter__(self):
-                return self
-            def __exit__(self, *a):
-                return False
 
         with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
              mock.patch("jquants_client.urllib.request.urlopen", return_value=_FakeResponse(fake_response)):
@@ -100,6 +106,92 @@ class JQuantsTemplateTests(unittest.TestCase):
                                     '2024-09-12 ~ 2026-09-12. If you want more data..."}')):
             result = jquants_client.get_subscription_date_range()
         self.assertEqual(result, ("2024-09-12", "2026-09-12"))
+
+    def test_query_params_are_percent_encoded(self):
+        # Ver.8.7: 手動の "&".join では値が未エンコードのままURLに入っていた。
+        # urllib.parse.urlencodeで"&"や空白を含む値も安全にエンコードできることを
+        # 確認する(指示書「URLパラメータを適切にエンコードする」)。
+        captured_urls = []
+
+        def fake_urlopen(request, timeout=None):
+            captured_urls.append(request.full_url)
+            return _FakeResponse(b'{"data": []}')
+
+        with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
+             mock.patch("jquants_client.urllib.request.urlopen", side_effect=fake_urlopen):
+            jquants_client._get("/equities/master", {"code": "A&B C"}, use_cache=False)
+
+        self.assertIn("code=A%26B+C", captured_urls[0])
+        self.assertNotIn("A&B C", captured_urls[0])
+
+    def test_corrupted_cache_file_is_recovered_not_fatal(self):
+        # Ver.8.7: キャッシュファイルが壊れていても(途中書き込み中断等)、
+        # 例外を出さずにネットワークから再取得できることを確認する
+        # (指示書「キャッシュ破損対策」)。
+        with tempfile.TemporaryDirectory() as d:
+            cache_dir = Path(d)
+            cache_file = jquants_client._cache_path("/equities/master", {"code": "9999"})
+            with mock.patch.object(jquants_client, "CACHE_DIR", cache_dir):
+                real_cache_file = jquants_client._cache_path("/equities/master", {"code": "9999"})
+                real_cache_file.parent.mkdir(parents=True, exist_ok=True)
+                real_cache_file.write_text("{not valid json", encoding="utf-8")
+
+                def fake_urlopen(request, timeout=None):
+                    return _FakeResponse(b'{"data": [{"Code": "9999"}]}')
+
+                with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
+                     mock.patch("jquants_client.urllib.request.urlopen", side_effect=fake_urlopen):
+                    before = jquants_client.stats.cache_corruption_recovered
+                    result = jquants_client._get("/equities/master", {"code": "9999"}, use_cache=True)
+                    after = jquants_client.stats.cache_corruption_recovered
+
+        self.assertEqual(result["data"][0]["Code"], "9999")
+        self.assertEqual(after, before + 1)
+
+    def test_latest_data_query_ignores_stale_cache_past_ttl(self):
+        # Ver.8.7: date/from/toを指定しない「最新データ」の問い合わせは、
+        # 古いキャッシュ(TTL超過)を無期限に使い続けてはならない
+        # (指示書「日付未指定の最新データと過去確定データのキャッシュ有効期限を
+        # 区別する」)。確定済みの過去日付クエリはTTLの対象外(無期限キャッシュ)。
+        with tempfile.TemporaryDirectory() as d:
+            cache_dir = Path(d)
+            with mock.patch.object(jquants_client, "CACHE_DIR", cache_dir):
+                stale_cache_file = jquants_client._cache_path("/equities/master", None)
+                stale_cache_file.parent.mkdir(parents=True, exist_ok=True)
+                stale_payload = {
+                    "url": "x", "fetched_at": time.time() - 999999, "data": {"data": [{"Code": "OLD"}]}
+                }
+                stale_cache_file.write_text(json.dumps(stale_payload), encoding="utf-8")
+
+                def fake_urlopen(request, timeout=None):
+                    return _FakeResponse(b'{"data": [{"Code": "FRESH"}]}')
+
+                with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
+                     mock.patch("jquants_client.urllib.request.urlopen", side_effect=fake_urlopen):
+                    result = jquants_client._get("/equities/master", None, use_cache=True)
+
+        self.assertEqual(result["data"][0]["Code"], "FRESH")  # 古いキャッシュは使わず再取得
+
+    def test_confirmed_past_date_query_cache_has_no_ttl(self):
+        # 確定済みの過去日付指定クエリ(例: date="2024-09-12")は不変データなので、
+        # どれだけ古いキャッシュでも再取得せずそのまま使う。
+        with tempfile.TemporaryDirectory() as d:
+            cache_dir = Path(d)
+            with mock.patch.object(jquants_client, "CACHE_DIR", cache_dir):
+                params = {"date": "2024-09-12"}
+                cache_file = jquants_client._cache_path("/equities/master", params)
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                payload = {"url": "x", "fetched_at": time.time() - 999999, "data": {"data": [{"Code": "OLD"}]}}
+                cache_file.write_text(json.dumps(payload), encoding="utf-8")
+
+                def fake_urlopen(request, timeout=None):
+                    raise AssertionError("should not hit network for a cached confirmed-past-date query")
+
+                with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
+                     mock.patch("jquants_client.urllib.request.urlopen", side_effect=fake_urlopen):
+                    result = jquants_client._get("/equities/master", params, use_cache=True)
+
+        self.assertEqual(result["data"][0]["Code"], "OLD")
 
 
 if __name__ == "__main__":
