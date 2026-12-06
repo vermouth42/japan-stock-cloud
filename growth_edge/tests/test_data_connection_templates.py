@@ -193,6 +193,16 @@ class JQuantsTemplateTests(unittest.TestCase):
 
         self.assertEqual(result["data"][0]["Code"], "OLD")
 
+    def test_cache_key_ignores_none_valued_params(self):
+        # Ver.8.7で発見: {"date": d}と{"date": d, "code": None}は実際には同じ
+        # APIリクエストになるが、キャッシュキーがNone値を含めたまま計算されていた
+        # ため別々のキャッシュファイルになっていた。get_listed_info()のように
+        # 常にcode引数を渡す関数が、date単位で既に取得済みのキャッシュを再利用
+        # できなくなる(無駄な再取得)不具合があった。
+        path1 = jquants_client._cache_path("/equities/master", {"date": "2024-09-13"})
+        path2 = jquants_client._cache_path("/equities/master", {"date": "2024-09-13", "code": None})
+        self.assertEqual(path1, path2)
+
 
 if __name__ == "__main__":
     unittest.main()

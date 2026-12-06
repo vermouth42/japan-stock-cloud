@@ -170,7 +170,14 @@ _rate_limiter = RateLimiter(max_calls_per_minute=5)
 
 
 def _cache_path(path: str, params: dict | None) -> Path:
-    key = path + "?" + json.dumps(params or {}, sort_keys=True)
+    # Ver.8.7訂正: None値を含めたままキーを計算すると、{"date": d}と
+    # {"date": d, "code": None}という「実質的に同じ呼び出し」が異なるキャッシュ
+    # ファイルになってしまう(呼び出し元の関数によってキー構造が変わるため)。
+    # 実際にAPIへ送られるのはNoneを除いたパラメータのみなので、キーもNoneを
+    # 除いた後のパラメータから計算する(get_listed_info等、複数の公開関数から
+    # 同じキャッシュを共有できるようにするため)。
+    filtered = {k: v for k, v in (params or {}).items() if v is not None}
+    key = path + "?" + json.dumps(filtered, sort_keys=True)
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
     safe_name = re.sub(r"[^A-Za-z0-9_]+", "_", path.strip("/")) + "_" + digest
     return CACHE_DIR / f"{safe_name}.json"
