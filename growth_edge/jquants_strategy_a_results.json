@@ -1,0 +1,62 @@
+{
+  "fins_summary_dates": 486,
+  "codes_with_fins_data": 4110,
+  "total_events": 37588,
+  "eligible_events_count": 2712,
+  "summary": {
+    "all": {
+      "n": 2712,
+      "avg_return_pct_1_session": -0.23443770573358905,
+      "avg_return_pct_3_sessions": -0.42189216996904694,
+      "avg_return_pct_5_sessions": -0.3131401853451186
+    },
+    "positive_guidance_surprise": {
+      "n": 423,
+      "avg_return_pct_1_session": -0.2041982106175687,
+      "avg_return_pct_3_sessions": -0.35393104385040647,
+      "avg_return_pct_5_sessions": -0.41862207374093563
+    },
+    "negative_or_zero_guidance_surprise": {
+      "n": 821,
+      "avg_return_pct_1_session": -0.26111888794513466,
+      "avg_return_pct_3_sessions": -0.49896598776967155,
+      "avg_return_pct_5_sessions": -0.5944598831829738
+    },
+    "upward_revision": {
+      "n": 171,
+      "avg_return_pct_1_session": -0.6330180001818227,
+      "avg_return_pct_3_sessions": -1.9092270151037678,
+      "avg_return_pct_5_sessions": -1.735652909255429
+    },
+    "no_upward_revision": {
+      "n": 736,
+      "avg_return_pct_1_session": 0.023237220665788073,
+      "avg_return_pct_3_sessions": -0.2370245626834998,
+      "avg_return_pct_5_sessions": -0.28525158510623977
+    },
+    "revenue_and_profit_growth": {
+      "n": 582,
+      "avg_return_pct_1_session": -0.9274186579183399,
+      "avg_return_pct_3_sessions": -2.1159445288216094,
+      "avg_return_pct_5_sessions": -2.3281705024915884
+    },
+    "no_revenue_and_profit_growth": {
+      "n": 512,
+      "avg_return_pct_1_session": -0.32425419014959267,
+      "avg_return_pct_3_sessions": -0.41819373100730445,
+      "avg_return_pct_5_sessions": -0.7893355548653539
+    },
+    "op_accelerating": {
+      "n": 6,
+      "avg_return_pct_1_session": 1.6710256739615295,
+      "avg_return_pct_3_sessions": 4.479266782852945,
+      "avg_return_pct_5_sessions": 7.26548992863772
+    },
+    "op_not_accelerating": {
+      "n": 30,
+      "avg_return_pct_1_session": -1.2755955758589417,
+      "avg_return_pct_3_sessions": -1.7357091758821452,
+      "avg_return_pct_5_sessions": -1.5597632634227816
+    }
+  }
+}

@@ -13,11 +13,11 @@
 | edinet_client.py | ✅(テンプレート、本人ログイン不可のため当面未使用) | 変更なし |
 | jquants_client.py | ✅ **Ver.8.8で機能強化** | キャッシュTTL判定を当日・将来日・直近訂正期間・確定済みの4段階に再設計。None値パラメータによるキャッシュキーのずれを修正 |
 | jquants_bulk_fetch.py | ✅ **Ver.8.8で拡張** | masterスナップショットを月次→週次に格上げ。財務サマリー一括取得・取引カレンダー照合関数を追加 |
-| jquants_bulk_fetch_v88.py | ✅ **New (Ver.8.8)** | 週次master・新規取引日・財務サマリーのオーケストレーション。全期間の日足・週次masterは完了、財務サマリーは継続中(DATA_COMPLETION_REPORT.md) |
-| jquants_backtest_build.py | ✅ | Ver.8.7から継続。戦略B3の初回J-Quants実データバックテストの基盤 |
+| jquants_bulk_fetch_v88.py | ✅ **New (Ver.8.8)、全取得完了** | 週次master・新規取引日・財務サマリーのオーケストレーション。日足・週次master・財務サマリー全て完了(エラー0件、DATA_COMPLETION_REPORT.md) |
+| jquants_backtest_build.py | ✅ | Ver.8.7から継続。戦略B3の初回J-Quants実データバックテストの基盤。普通株式フィルタ・load_progress_dates()の不具合修正を追加 |
 | jquants_strategy_b_matrix.py | ✅ **New (Ver.8.8)** | 戦略B全変種(B1/B2/B3/B4/B4c/B6/B7/B8)+相対強度・出来高・MA・ATRの追加効果比較。普通株式のみに限定(STRATEGY_B_REPORT.md) |
 | strategy_a_fundamentals.py | ✅ **New (Ver.8.8)** | 会社予想比サプライズ・上方修正・前年同期比・加速判定のイベント抽出(単体テスト7件、実データ1銘柄で検証済み) |
-| jquants_strategy_a_build.py | ✅ **New (Ver.8.8)** | 決算イベント+株価反応(初動・翌営業日・3/5営業日)の統合。全銘柄財務サマリー取得完了後に全体実行予定(STRATEGY_A_REPORT.md) |
+| jquants_strategy_a_build.py | ✅ **New (Ver.8.8)、全銘柄実行完了** | 決算イベント+株価反応(初動・翌営業日・3/5営業日)の統合。全市場4,110銘柄・37,588件のイベントを抽出し、点時点ユニバースで2,712件を検証(STRATEGY_A_REPORT.md、不採用) |
 | setup_credentials.ps1 | ✅ **Ver.8.8で追加確認** | .envの既存Git追跡状態も確認するチェックを追加(.gitignoreは将来の追加のみ防ぐため、別の必要条件として) |
 | env_config.py | ✅ | 変更なし |
 | universe.py | ✅ | Ver.8.7から継続、変更なし |
@@ -29,29 +29,28 @@
 | earnings_momentum.py (戦略A、旧) | 🟡(実イベント8件のみ) | 変更なし。strategy_a_fundamentals.pyが実データ版の後継 |
 | theme_momentum.py (戦略C) | 🟡 | 変更なし。本ラウンドでも未着手 |
 | report.py | ✅ | 変更なし。再実行で結果不変を確認 |
-| tests/ | ✅ | 161件、全て合格(python -m unittest discover -s tests) |
+| tests/ | ✅ | 171件、全て合格(python -m unittest discover -s tests) |
 | DATA_COMPLETION_REPORT.md / DATA_QUALITY_REPORT.md / BACKTEST_V88_REPORT.md / STRATEGY_A_REPORT.md / STRATEGY_B_REPORT.md / STRATEGY_C_REPORT.md / STRATEGY_COMPARISON_REPORT.md / PAID_DATA_EVALUATION.md | ✅ **New/更新 (Ver.8.8)** | 指示書9章の成果物 |
 
 ## Ver.8.8で実施した主な変更
 
 - 銘柄コード正規化の規則を訂正した(「英字の有無」→「5桁目の器種区分」、実データで検証)。
-- masterスナップショットを月次→週次に格上げし、全期間の日足(486営業日)・
-  週次master(104週)の取得を完了した。
+- masterスナップショットを月次→週次に格上げし、**日足(487営業日)・週次master
+  (117件)・財務サマリー(486取引日、全市場)の取得を全て完了した**(エラー0件)。
 - キャッシュの確定判定を4段階(当日・将来日・直近訂正期間・確定済み)に再設計した。
 - 戦略Bの全変種(B1/B2/B3/B4/B4c/B6/B7/B8)+追加効果をJ-Quants実データ
   (点時点ユニバース、普通株式のみ)で比較した。最大DD停止後の未取引期間を
   明示的に報告した(B1/B2/B6/B7)。
-- 戦略A(会社予想比較型)の実データパイプラインを新設した。財務サマリーの
-  全銘柄取得は継続中。
+- **戦略A(会社予想比較型)を全市場の実データ(2,712件)で検証し、不採用と
+  結論した**(正の期待値を示すカテゴリが見つからなかった)。
 - TradingViewの利用規約を直接確認し、Ver.8.7の誤解を招く記述(「追加コスト無しで
   分足を利用できる」)を訂正した(外部Pythonへの持ち出しは規約違反)。
 - 認証設定スクリプトに.envの既存Git追跡状態の確認を追加した。
 
 ## 未実施(データ不足・標本不足・時間制約のため)
 
-- 財務サマリーの全銘柄(675銘柄)取得(継続中、DATA_COMPLETION_REPORT.md)。
-- 戦略Aの全銘柄での実行結果(取得完了後に実施)。
 - 戦略Cの統計的に十分な標本での実データバックテスト(未着手、継続課題)。
 - 相対強度・カップウィズハンドル・ATR閾値のパラメータ感応度分析。
 - コスト増加時の耐性検証、特定銘柄・特定期間への依存度分析。
 - 値幅制限拡大(2〜4倍)・基準値段調整の正確な規則の1次資料確認(継続課題)。
+- JPX公式の変更履歴ページとの照合(より正確な点時点ユニバースのため)。

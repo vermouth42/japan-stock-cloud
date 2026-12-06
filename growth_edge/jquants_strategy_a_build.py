@@ -80,6 +80,44 @@ def compute_price_reaction(bars: list[dict], disc_date: str, disc_time: str) -> 
     }
 
 
+def _avg(values: list[float | None]) -> float | None:
+    clean = [v for v in values if v is not None]
+    return sum(clean) / len(clean) if clean else None
+
+
+def _summarize_group(events: list[dict]) -> dict:
+    return {
+        "n": len(events),
+        "avg_return_pct_1_session": _avg([e["reaction"]["return_pct_1_session"] for e in events]),
+        "avg_return_pct_3_sessions": _avg([e["reaction"]["return_pct_3_sessions"] for e in events]),
+        "avg_return_pct_5_sessions": _avg([e["reaction"]["return_pct_5_sessions"] for e in events]),
+    }
+
+
+def _summarize_eligible_events(eligible: list[dict]) -> dict:
+    """点時点のグロース+時価総額ユニバースに限定したイベント全体・カテゴリ別の
+    平均株価反応を集計する(指示書「後から上昇銘柄だけを選んで材料を関連付け
+    ることは禁止する」に従い、カテゴリは事前に定義したもののみ、結果を見てから
+    新しいカテゴリを追加していない)。
+    """
+    with_surprise = [e for e in eligible if e["guidance_surprise_pct"] is not None]
+    return {
+        "all": _summarize_group(eligible),
+        "positive_guidance_surprise": _summarize_group(
+            [e for e in with_surprise if e["guidance_surprise_pct"] > 0]),
+        "negative_or_zero_guidance_surprise": _summarize_group(
+            [e for e in with_surprise if e["guidance_surprise_pct"] <= 0]),
+        "upward_revision": _summarize_group([e for e in eligible if e["is_upward_revision"] is True]),
+        "no_upward_revision": _summarize_group([e for e in eligible if e["is_upward_revision"] is False]),
+        "revenue_and_profit_growth": _summarize_group(
+            [e for e in eligible if e["is_revenue_and_profit_growth"] is True]),
+        "no_revenue_and_profit_growth": _summarize_group(
+            [e for e in eligible if e["is_revenue_and_profit_growth"] is False]),
+        "op_accelerating": _summarize_group([e for e in eligible if e["is_op_accelerating"] is True]),
+        "op_not_accelerating": _summarize_group([e for e in eligible if e["is_op_accelerating"] is False]),
+    }
+
+
 def main(limit_codes: int | None = None) -> dict:
     master_dates, daily_dates = jb.load_progress_dates()
     bars_by_code = jb.build_bars_by_code(daily_dates)
@@ -115,10 +153,39 @@ def main(limit_codes: int | None = None) -> dict:
 
     print(f"codes checked: {len(codes)}, total earnings events: {len(all_events)}")
 
+    # 点時点のグロース市場+時価総額50-300億円ユニバースに限定する(戦略Bと同じ
+    # 先読み・生存者バイアス排除ロジック、指示書6章)。
+    membership = jb.build_growth_membership_by_snapshot(master_dates)
+    eligible = []
+    for e in all_events:
+        if e["reaction"] is None:
+            continue
+        if not jb.is_growth_as_of(e["disc_date"], membership, e["code"]):
+            continue
+        bars = bars_by_code.get(e["code"])
+        cap = jb.market_cap_jpy_at_open(bars, e["disc_date"]) if bars else None
+        if cap is None or not (jb.MARKET_CAP_MIN_JPY <= cap <= jb.MARKET_CAP_MAX_JPY):
+            continue
+        eligible.append(e)
+
+    summary = _summarize_eligible_events(eligible)
+    print(f"eligible events (growth + cap-band): {len(eligible)}")
+    print(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
+
+    # 公開リポジトリに保存するのは集計結果のみとする(指示書「APIキー・ライセンス
+    # 制限のある生データを公開リポジトリに保存しない」。全37,588件の個別イベントは
+    # J-Quantsの財務データから導出した大量の詳細データであり、生データに近いため
+    # cache/(Git管理対象外)にのみ保存し、リポジトリにコミットする結果ファイルには
+    # 集計統計のみを含める)。
     out = {"fins_summary_dates": len(fins_dates), "codes_with_fins_data": len(codes),
-           "total_events": len(all_events), "events": all_events}
+           "total_events": len(all_events), "eligible_events_count": len(eligible),
+           "summary": summary}
     (ROOT / "jquants_strategy_a_results.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+    full_out = dict(out, events=all_events)
+    (ROOT / "cache" / "jquants_strategy_a_events_full.json").write_text(
+        json.dumps(full_out, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return out
 
 
