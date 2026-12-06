@@ -1,9 +1,8 @@
-# PAID_DATA_EVALUATION.md — 有料プラン・分足データの調査(Ver.8.7、2026-12-06)
+# PAID_DATA_EVALUATION.md — 有料プラン・分足データの調査(Ver.8.8、2026-12-07)
 
-指示書「9. 有料データ・分足データの調査」への回答。J-Quants公式サイト
-(`https://jpx-jquants.com/`)のトップページを直接取得し、プラン比較表(サーバー
-サイドレンダリングされたHTML、確認日2026-12-06)から実際の料金・提供データを
-確認した。**本セッションでは課金・契約を一切行っていない。**
+指示書「8. 分足・需給データの契約判断」への回答。Ver.8.7の内容を引き続き記載し、
+Ver.8.8で追加確認した内容(TradingViewの利用規約、J-Quantsの解約規定)を追記する。
+**本セッションでは課金・契約を一切行っていない。**
 
 ## 1. J-Quantsのプラン比較(公式サイトから直接確認、推測ではない)
 
@@ -63,41 +62,122 @@ DATA_SOURCE_MATRIX.md(Ver.8.3)はTDnetの長期アーカイブとして「TDnetD
 追加)。これはTDnetDBSより大幅に安価**であり、戦略A・Cの材料発表タイミングの
 長期検証が必要になった場合の優先候補として記録する。
 
-## 2. TradingView Premium「Deep Backtesting」・分足データ(公式ヘルプセンターで確認)
+### 1.5 J-Quantsの解約・プラン変更に関する規定(Ver.8.8で確認、部分的)
 
-本人の既存TradingView Premium契約について、公式ヘルプセンター記事を確認した。
+J-Quants公式サイトのi18nテキスト(確認日2026-12-07)から、以下の一般的な解約
+規定を確認した:
+- プランのダウングレードは月1回のみ可能。
+- 解約は「当社所定の規定に従って」可能だが、**既に支払い完了した代金の返金は
+  受けられない**。
+- 本サービスはクーリング・オフ(訪問販売等の法定解除権)の適用対象外。
 
-- **Deep Backtesting**: 「選択したシンボルで利用可能な全ての過去データに対して
-  戦略を計算できるようにする、Strategy Reportの追加動作モード」(通常のバック
-  テストはチャートに読み込まれたバーのみに限定される)。**Premium以上のプランで
-  利用可能**(Essential/Plusでは不可)。利用可能な過去データの上限は
-  「最大200万バー・100万トレード」で、シンボル・時間軸により変動する。
-- **分足データの保有期間**(料金ページの比較表): 「分単位の過去データ」は
-  Essential=180日、Plus=365日、**Premium/Ultimate=「全期間(All)」**。
-- 本人が既にTradingView Premiumを契約しているため、**分足データへのアクセスは
-  追加費用なしで既に可能**(ただしPython側のバックテストエンジンには統合できず、
-  Pine Script内限定、DATA_CONNECTION_GUIDE.md・NEXT_ACTIONS.md参照)。
-- 日本株(TSE上場銘柄)固有の制限がDeep Backtestingや分足保有期間に適用されるかは、
-  公式ヘルプセンター記事では明記されておらず確認できなかった(「シンボル・時間軸
-  により変動する」という一般的な記述のみ)。
+**分足アドオン・TDnetアドオンについて「契約終了後も過去に取得したデータを保持・
+利用できるか」という具体的な条件は、本ラウンドの静的ページ調査では確認できな
+かった**(退会時の具体的な影響のリストは、ログイン後の動的な画面でのみ表示される
+可能性が高い)。本人が実際に契約を検討する段階で、公式サイトのダッシュボードまたは
+サポート窓口に直接確認することを推奨する(未確認のまま契約可否を判断しない)。
 
-## 3. 費用対効果の比較(指示書「費用対効果を報告する」)
+## 2. TradingView: 6つの利用形態を区別する(Ver.8.8、指示書8章)
 
-| 選択肢 | 月額コスト | 得られるもの | 既存資産との関係 |
+指示書が明示的に区別を求めた6項目について、公式ヘルプセンター・公式利用規約を
+直接確認した(確認日2026-12-07)。
+
+### 2.1 チャート上の過去分足閲覧
+
+- 可能。本人の既存TradingView Premium契約で、料金ページの比較表により「分単位の
+  過去データ: 全期間(All)」が確認済み(Essential=180日、Plus=365日、
+  Premium/Ultimate=全期間)。チャート上で見る・Pine Script内で使う用途に限る。
+
+### 2.2 Deep Backtesting
+
+- 「選択したシンボルで利用可能な全ての過去データに対して戦略を計算できるように
+  する、Strategy Reportの追加動作モード」(通常のバックテストはチャートに
+  読み込まれたバーのみに限定される)。**Premium以上のプランで利用可能**
+  (Essential/Plusでは不可)。利用可能な過去データの上限は「最大200万バー・
+  100万トレード」で、シンボル・時間軸により変動する。**これはTradingView自身の
+  プラットフォーム内で実行される一次提供の機能であり、データを外部に取り出す
+  機能ではない。**
+
+### 2.3 CSVエクスポート(Ver.8.8で新たに確認、重要な制約)
+
+TradingView公式ヘルプセンター記事(「How to export chart data」)を直接確認した
+結果:
+- エクスポートは**現在チャートに表示されている1銘柄分のデータのみ**
+  (「The data you export is what your chart shows you」、公式記載)。
+- **複数銘柄を一括でエクスポートする機能は存在しない**(1チャート=1銘柄ずつ
+  手動でダウンロードする必要がある)。
+- CSVエクスポート自体はPro+以上の有料プランで利用可能(無料のBasicプランでは
+  不可という外部解説記事があったが、本ラウンドではTradingView公式ページでの
+  プラン別の明記は確認できなかった。本人が実際に試すまでは未確定として扱う)。
+
+### 2.4 多数銘柄の一括取得
+
+- **公式には存在しない。** 2.3節の通り、チャートからのエクスポートは1銘柄ずつ
+  手動操作が必要であり、プログラム的にAPI経由で多数銘柄を一括取得する公式機能は
+  確認できなかった(TradingViewは一般に、公開APIを提供していないことで知られる)。
+
+### 2.5 外部Pythonバックテストへの利用(Ver.8.8で新たに確認、最重要)
+
+**TradingViewの公式利用規約(Terms of Service、`tradingview.com/policies/`
+セクション3「Ownership of information; license to use TradingView; redistribution
+of data; non-display usage」)を直接確認した結果、以下が判明した:**
+
+> This license is strictly limited to personal or internal business purposes and
+> explicitly prohibits any form of non-display usage. Such prohibited uses
+> include, but are not limited to, any form of automated trading, automated
+> order generation, price referencing, order verification, **algorithmic
+> decision-making**, algorithmic trading, ... or any machine-driven processes
+> that do not involve the direct, human-readable display of such data.
+
+**これは、TradingViewのデータ(チャートからエクスポートしたCSVを含む)を、
+外部のPythonバックテストエンジン(本プロジェクトのbacktest.py)に投入して
+アルゴリズム的に判定・計算する用途は、プランの階層に関わらず利用規約で
+明示的に禁止されている(「non-display usage」「algorithmic decision-making」に
+該当する)ことを意味する。** 本人が既にPremiumを契約していても、この制約は
+解消されない(上位プランは閲覧・Deep Backtestingの機能を拡張するものであり、
+利用規約上の非表示利用の禁止を解除するものではない)。
+
+**Ver.8.7の記述(「本人は既にTradingView Premiumで追加コスト無しに分足全期間を
+利用できる」)は、この区別を欠いたまま書かれており、誤解を招く表現だった。
+正しくは「TradingView上でのチャート閲覧・Pine Script戦略テスト(Deep Backtesting
+含む)としてのみ利用できる。growth_edge/backtest.pyのような外部Pythonエンジンに
+データを持ち出して計算に使うことは利用規約上できない」である。** この訂正により、
+本プロジェクトの分足検証は実質的にPine Script内(TradingViewのプラットフォーム内)
+に限定されることが、より明確に確定した。
+
+### 2.6 データ利用規約(まとめ)
+
+Pine Script/Strategy Tester/Deep Backtestingは、TradingView自身が提供する一次
+機能として同じプラットフォーム内で完結するため、上記の非表示利用禁止の対象外
+(TradingView自身の機能だから成立する)と考えられる。これに対し、データを
+チャート外(本プロジェクトのPythonプロセス)に持ち出して使うことは、エクスポート
+操作自体が可能であっても規約違反になる。**本プロジェクトは今後も、分足レベルの
+検証が必要な場面ではPine Script内での検証に限定し、TradingViewデータを
+backtest.py等の外部エンジンに取り込む実装は行わない方針とする。**
+
+## 3. 費用対効果の比較(指示書「費用対効果を報告する」、Ver.8.8で訂正)
+
+| 選択肢 | 月額コスト | 得られるもの | growth_edge/backtest.py(外部Python)で使えるか |
 |---|---|---|---|
-| J-Quants Standard | ¥3,300 | 信用残高・空売り関連データ | 新規契約が必要 |
-| J-Quants Light+分足アドオン | ¥1,650+¥5,500=¥7,150 | 分足・ティック(2年分) | 新規契約が必要 |
-| J-Quants Premium | ¥16,500 | 前場四本値(標準)+APIコール500件/分。分足は別途+¥5,500 | 新規契約が必要 |
-| TradingView Premium分足 | ¥0(追加コストなし) | 分足全期間、Deep Backtesting | **本人が既に契約済み** |
+| J-Quants Standard | ¥3,300 | 信用残高・空売り関連データ | **使える**(API経由、自社データのため規約上の制約なし) |
+| J-Quants Light+分足アドオン | ¥1,650+¥5,500=¥7,150 | 分足・ティック(2年分) | **使える** |
+| J-Quants Premium | ¥16,500 | 前場四本値(標準)+APIコール500件/分。分足は別途+¥5,500 | **使える** |
+| TradingView Premium分足 | ¥0(本人が既に契約済み) | 分足全期間の閲覧・Deep Backtesting | **使えない**(2.5節、利用規約で「non-display usage」=外部への算出目的の持ち出しを明示的に禁止) |
 
-**本人が既にTradingView Premiumを契約している以上、分足レベルの検証が必要な場合、
-J-Quantsの分足アドオン(+¥5,500/月、さらに基本プラン料金が別途必要)を新規契約
-するより、既存のTradingView Premium契約をPine Script経由で使う方が追加コストが
-掛からない。** ただしPine ScriptはPythonバックテストエンジン(backtest.py)への
-統合が困難という制約は変わらない(DATA_CONNECTION_GUIDE.md参照)。
+**Ver.8.7の結論(「TradingView Premiumが追加コスト無しの代替手段」)は訂正する。**
+TradingViewの分足データは、Pine Script内でのチャート閲覧・Deep Backtestingには
+使えるが、**本プロジェクトのPythonバックテストエンジン(backtest.py)に取り込む
+ことは利用規約で禁止されている。** したがって、分足レベルの検証をbacktest.py
+(外部Python)で行う必要がある場合、**唯一の選択肢はJ-Quantsの分足アドオン
+(Light以上+¥5,500/月、最安構成で¥7,150/月)である。**
+
+Pine Script内で完結する検証(TradingViewのチャート上での戦略テスト)であれば、
+追加コスト無しに本人の既存契約を使える。**どちらの検証方法を取るかは、
+「Python側の既存バックテスト基盤と統合したいか」次第であり、本人の判断事項**
+とする。
 
 信用取引残高・空売りデータが戦略検証に必須と判断される場合は、J-Quants Standard
-(¥3,300/月)への契約が最も費用対効果が高い候補となる。
+(¥3,300/月)への契約が最も費用対効果が高い候補となる(変更なし)。
 
 ## 4. 本セッションでの対応
 

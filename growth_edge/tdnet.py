@@ -27,6 +27,8 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+import security_codes
+
 LIST_URL = "https://www.release.tdnet.info/inbs/I_list_{page:03d}_{yyyymmdd}.html"
 
 ROW_PATTERN = re.compile(
@@ -69,23 +71,18 @@ class DisclosureEvent:
 
 
 def _tdnet_code_to_security_code(tdnet_code: str) -> str | None:
-    """TDnetの5桁コード(末尾0埋め)を証券コードへ変換する。
+    """TDnetの5桁コード(末尾1桁は器種区分)を内部共通コード(4桁の発行体コード)
+    へ変換する。security_codes.to_issuer_code()に委譲する。
 
-    Ver.8.7での訂正: 旧来の4桁数字コード(例:"36920"→"3692")は末尾の0を
-    取り除いた4桁形式に変換する(既存の互換性、JPX公式一覧由来のユニバースが
-    4桁形式のため)。一方、2024年以降のTSE英数字コード改革後の銘柄(例:"130A0")を
-    同じ規則で4文字に切り詰めると"130A"という**実在しない**コードになってしまう
-    (J-Quantsの実レスポンスで確認した正式なCode値は"130A0"の5桁表記、
-    API_CONNECTION_REPORT.md参照)。先頭4文字が数字のみの場合に限り4桁形式へ
-    変換し、英字を含む場合は5桁のまま返す(指示書「4桁・5桁・英字を含む銘柄コードの
-    正規化を検証する」への対応)。
+    **Ver.8.8での訂正**: Ver.8.7は「英字を含む5桁コード("130A0"等)は4桁に
+    変換すると実在しないコードになる」という誤った理解で、数字のみの場合に
+    限って4桁へ変換していた。実際には**"130A"(4桁)は実在する正式なコードであり、
+    末尾の1桁が"0"(普通株式)である限り、数字・英字の区別なく4桁形式へ安全に
+    変換できる**(security_codes.pyのdocstring、実データでの検証結果を参照)。
+    一方、末尾が"0"以外(優先株式等の種類株式)の場合は別の銘柄のため変換しない
+    (指示書「普通株式以外の種類株式等を誤って統合しないこと」)。
     """
-    if len(tdnet_code) != 5 or not tdnet_code.endswith("0"):
-        return None
-    prefix = tdnet_code[:4]
-    if prefix.isdigit():
-        return prefix
-    return tdnet_code
+    return security_codes.to_issuer_code(tdnet_code)
 
 
 def fetch_day(yyyymmdd: str, *, max_pages: int = 10, timeout: int = 20) -> list[DisclosureEvent]:

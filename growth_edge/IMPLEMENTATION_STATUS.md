@@ -1,4 +1,4 @@
-# IMPLEMENTATION_STATUS.md — 実装状況(2026-12-06、Ver.8.7)
+# IMPLEMENTATION_STATUS.md — 実装状況(2026-12-07、Ver.8.8)
 
 凡例: ✅実データで動作 / 🟡実装済みだがデータ未接続または標本不足 / ⬜未実装
 
@@ -7,53 +7,51 @@
 | config.yaml | ✅ | 変更なし |
 | data_fetch.py / data_accumulate.py | ✅ | Ver.7.5とは独立。変更なし |
 | market_cap.py | ✅(今日時点のみ、取得率16.8%で停滞) | 変更なし |
-| tdnet.py | ✅ **Ver.8.7で不具合修正** | コード変換関数が新形式(英字入り)コードを誤って4桁に切り詰める不具合を修正(DATA_QUALITY_REPORT.md 4.2節) |
+| security_codes.py | ✅ **New (Ver.8.8)** | 内部共通コード(発行体コード)の正規化・相互変換。5桁コードの器種区分(末尾"0"=普通株式)を実データで検証(単体テスト12件) |
+| tdnet.py | ✅ **Ver.8.8で訂正** | Ver.8.7の誤った規則(英字の有無)をsecurity_codes.pyベースの正しい規則(器種区分)に訂正 |
 | market_calendar.py | ✅ | 変更なし |
-| edinet_client.py | ✅(テンプレート、本人ログイン不可のため当面未使用) | 変更なし、必須依存から除外(継続) |
-| jquants_client.py | ✅ **Ver.8.7で機能強化** | URLエンコード修正、取得統計(stats)、キャッシュ破損対策(原子的書き込み・自動回復)、最新/確定データのTTL区別、`get_subscription_date_range`の重複呼び出し解消。さらにNone値を含むパラメータ辞書がキャッシュキーをずらしてしまう不具合も発見・修正(例: `get_listed_info`経由の呼び出しが`jquants_bulk_fetch.py`が既に取得したキャッシュを再利用できていなかった) |
-| jquants_bulk_fetch.py | ✅ **New (Ver.8.7)、全期間取得完了** | 日付単位の全市場取得(銘柄単位より呼び出し回数が少ないことを実測確認)。486営業日・4,646銘柄・エラー0件で完了(DATA_ACQUISITION_REPORT.md) |
-| jquants_backtest_build.py | ✅ **New (Ver.8.7)** | J-Quants実データで点時点ユニバース(グロース市場+時価総額50-300億円)を構築し戦略B3をバックテスト。51取引・PF1.7662(BACKTEST_V87_REPORT.md 13章、標本不足のため未採用) |
-| setup_credentials.ps1 | ✅ **Ver.8.7で安全性強化** | .env未除外時の即時停止、必須キー空欄時の成功扱い禁止を追加 |
-| env_config.py | ✅ | 変更なし(Ver.8.6でBOM対応済み) |
-| universe.py | ✅ **Ver.8.7で重大な不具合修正+拡張** | `CODE_PATTERN`が実在する5桁コードを全て拒否していた不具合を修正(DATA_QUALITY_REPORT.md 4.1節)。`market_cap_jpy_by_code_at_open`・`max_staleness_days`・`diff_master_snapshots`を新設 |
-| technicals.py | ✅ **Ver.8.7で3指標追加** | `is_year_to_date_high_breakout`・`relative_strength_vs_benchmark`・`detect_cup_with_handle`を新設(単体テスト16件) |
-| breakout.py | ✅ **Ver.8.7で拡張** | `breakout_mode="year_to_date"`・`require_cup_with_handle`・`min_relative_strength`パラメータを追加(既存動作との後方互換を確認済み) |
-| data_audit.py | ✅ | 変更なし |
-| sensitivity_analysis.py | 🟡(Ver.8.1〜8.2の遺産) | 変更なし |
+| edinet_client.py | ✅(テンプレート、本人ログイン不可のため当面未使用) | 変更なし |
+| jquants_client.py | ✅ **Ver.8.8で機能強化** | キャッシュTTL判定を当日・将来日・直近訂正期間・確定済みの4段階に再設計。None値パラメータによるキャッシュキーのずれを修正 |
+| jquants_bulk_fetch.py | ✅ **Ver.8.8で拡張** | masterスナップショットを月次→週次に格上げ。財務サマリー一括取得・取引カレンダー照合関数を追加 |
+| jquants_bulk_fetch_v88.py | ✅ **New (Ver.8.8)** | 週次master・新規取引日・財務サマリーのオーケストレーション。全期間の日足・週次masterは完了、財務サマリーは継続中(DATA_COMPLETION_REPORT.md) |
+| jquants_backtest_build.py | ✅ | Ver.8.7から継続。戦略B3の初回J-Quants実データバックテストの基盤 |
+| jquants_strategy_b_matrix.py | ✅ **New (Ver.8.8)** | 戦略B全変種(B1/B2/B3/B4/B4c/B6/B7/B8)+相対強度・出来高・MA・ATRの追加効果比較。普通株式のみに限定(STRATEGY_B_REPORT.md) |
+| strategy_a_fundamentals.py | ✅ **New (Ver.8.8)** | 会社予想比サプライズ・上方修正・前年同期比・加速判定のイベント抽出(単体テスト7件、実データ1銘柄で検証済み) |
+| jquants_strategy_a_build.py | ✅ **New (Ver.8.8)** | 決算イベント+株価反応(初動・翌営業日・3/5営業日)の統合。全銘柄財務サマリー取得完了後に全体実行予定(STRATEGY_A_REPORT.md) |
+| setup_credentials.ps1 | ✅ **Ver.8.8で追加確認** | .envの既存Git追跡状態も確認するチェックを追加(.gitignoreは将来の追加のみ防ぐため、別の必要条件として) |
+| env_config.py | ✅ | 変更なし |
+| universe.py | ✅ | Ver.8.7から継続、変更なし |
+| technicals.py / breakout.py | ✅ | Ver.8.7から継続、変更なし(新規条件はjquants_strategy_b_matrix.pyから呼び出し) |
 | walk_forward.py | ✅ | 変更なし |
-| strategy_b_comparison.py | ✅ **Ver.8.7で新条件を追加して再実行** | B6(120日高値)・B7(年初来高値)・B8(カップウィズハンドル)・相対強度フィルタを追加(STRATEGY_COMPARISON_REPORT.md) |
-| vcp_validation.py | ✅ | 再実行し、breakout.py変更後も数値が完全に一致することを確認(退行無し) |
-| backtest.py / execution_model.py | ✅ | **Ver.8.7で変更なし**。report.py再実行で退行が無いことを確認(PF1.3556、取引数27件、不変) |
+| strategy_b_comparison.py / vcp_validation.py | ✅ | 変更なし(Yahoo Finance由来データでの既存比較、Ver.8.7で確認済み) |
+| backtest.py / execution_model.py | ✅ | **Ver.8.8で変更なし**。report.py再実行で退行が無いことを確認(PF1.3556、取引数27件、不変) |
 | risk_manager.py / monte_carlo.py | ✅ | 変更なし |
-| earnings_momentum.py (戦略A) | 🟡(実イベント8件のみ) | 変更なし。本ラウンドでは未着手(STRATEGY_COMPARISON_REPORT.md 3章) |
-| theme_momentum.py (戦略C) | 🟡 | 変更なし。本ラウンドでは未着手 |
+| earnings_momentum.py (戦略A、旧) | 🟡(実イベント8件のみ) | 変更なし。strategy_a_fundamentals.pyが実データ版の後継 |
+| theme_momentum.py (戦略C) | 🟡 | 変更なし。本ラウンドでも未着手 |
 | report.py | ✅ | 変更なし。再実行で結果不変を確認 |
-| tests/ | ✅ | 139件、全て合格(python -m unittest discover -s tests) |
-| DATA_QUALITY_REPORT.md / DATA_ACQUISITION_REPORT.md / STRATEGY_COMPARISON_REPORT.md / PAID_DATA_EVALUATION.md / BACKTEST_V87_REPORT.md | ✅ **New (Ver.8.7)** | 指示書10章の新規成果物 |
+| tests/ | ✅ | 161件、全て合格(python -m unittest discover -s tests) |
+| DATA_COMPLETION_REPORT.md / DATA_QUALITY_REPORT.md / BACKTEST_V88_REPORT.md / STRATEGY_A_REPORT.md / STRATEGY_B_REPORT.md / STRATEGY_C_REPORT.md / STRATEGY_COMPARISON_REPORT.md / PAID_DATA_EVALUATION.md | ✅ **New/更新 (Ver.8.8)** | 指示書9章の成果物 |
 
-## Ver.8.7で実施した主な変更
+## Ver.8.8で実施した主な変更
 
-- EDINETを正式に必須依存から除外した。
-- 銘柄コード正規化の重大な不具合を2件発見・修正した(universe.py・tdnet.py)。
-  いずれも実データを本格的に使う前に発見できた。
-- J-Quants取得処理を最適化した(日付単位 > 銘柄単位、実測で確認)。URLエンコード・
-  取得統計・キャッシュ破損対策・TTL区別を実装した。
-- 時価総額の単位・算出方法を実データでクロスチェックし、寄付き時点の未来情報防止・
-  無期限carry forward禁止を実装した。
-- 戦略Bの指標を3つ新設し(年初来高値・相対強度・カップウィズハンドル)、既存の
-  比較に追加した。相対強度フィルタが有望な結果を示した(採用はまだ)。
-- 認証設定スクリプトの安全性を強化した。
-- J-Quants有料プラン・TradingView分足データを公式サイトで直接確認し、Ver.8.6の
-  誤った推測(分足はどのプランにも存在しない)を訂正した。
-- **J-Quants全期間(486営業日・4,646銘柄)の実データ蓄積を完了した**。
-- **この実データで戦略B3の初回バックテストを実行した(51取引、PF1.7662、
-  標本不足のため未採用、BACKTEST_V87_REPORT.md 13章)。**
+- 銘柄コード正規化の規則を訂正した(「英字の有無」→「5桁目の器種区分」、実データで検証)。
+- masterスナップショットを月次→週次に格上げし、全期間の日足(486営業日)・
+  週次master(104週)の取得を完了した。
+- キャッシュの確定判定を4段階(当日・将来日・直近訂正期間・確定済み)に再設計した。
+- 戦略Bの全変種(B1/B2/B3/B4/B4c/B6/B7/B8)+追加効果をJ-Quants実データ
+  (点時点ユニバース、普通株式のみ)で比較した。最大DD停止後の未取引期間を
+  明示的に報告した(B1/B2/B6/B7)。
+- 戦略A(会社予想比較型)の実データパイプラインを新設した。財務サマリーの
+  全銘柄取得は継続中。
+- TradingViewの利用規約を直接確認し、Ver.8.7の誤解を招く記述(「追加コスト無しで
+  分足を利用できる」)を訂正した(外部Pythonへの持ち出しは規約違反)。
+- 認証設定スクリプトに.envの既存Git追跡状態の確認を追加した。
 
 ## 未実施(データ不足・標本不足・時間制約のため)
 
-- J-Quants由来バックテスト(13章)の学習/検証分離・パラメータ感応度分析による
-  頑健性のさらなる検証。
-- 戦略A・Cの統計的に十分な標本での実データバックテスト(未着手、継続課題)。
-- 相対強度・カップウィズハンドルのパラメータ感応度分析。
+- 財務サマリーの全銘柄(675銘柄)取得(継続中、DATA_COMPLETION_REPORT.md)。
+- 戦略Aの全銘柄での実行結果(取得完了後に実施)。
+- 戦略Cの統計的に十分な標本での実データバックテスト(未着手、継続課題)。
+- 相対強度・カップウィズハンドル・ATR閾値のパラメータ感応度分析。
+- コスト増加時の耐性検証、特定銘柄・特定期間への依存度分析。
 - 値幅制限拡大(2〜4倍)・基準値段調整の正確な規則の1次資料確認(継続課題)。
-- 株式分割・増資・希薄化の構造化データ取得(未実測)。

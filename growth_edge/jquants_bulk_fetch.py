@@ -58,6 +58,22 @@ def month_start_trading_days(days: list[str]) -> list[str]:
     return out
 
 
+def week_start_trading_days(days: list[str]) -> list[str]:
+    """各ISO週の最初の取引日のみを抽出する(Ver.8.8、指示書2章「点時点ユニバース」
+    への対応。月次サンプリングでは月中の新規上場・市場変更・上場廃止を取り
+    こぼす可能性があるため、週次に細分化する。これも近似であり、週内の変更は
+    依然反映されないことを明示する)。"""
+    seen_weeks = set()
+    out = []
+    for d in days:
+        iso_year, iso_week, _ = date.fromisoformat(d).isocalendar()
+        key = (iso_year, iso_week)
+        if key not in seen_weeks:
+            seen_weeks.add(key)
+            out.append(d)
+    return out
+
+
 def _append_progress(record: dict) -> None:
     PROGRESS_LOG.parent.mkdir(parents=True, exist_ok=True)
     with PROGRESS_LOG.open("a", encoding="utf-8") as f:
@@ -106,15 +122,21 @@ def fetch_all_daily_bars(rng: tuple[str, str], *, limit: int | None = None) -> d
     }
 
 
-def fetch_monthly_master_snapshots(rng: tuple[str, str], *, limit: int | None = None) -> dict:
+def fetch_master_snapshots(rng: tuple[str, str], *, granularity: str = "week",
+                            limit: int | None = None) -> dict:
+    """masterスナップショットを指定粒度(既定: 週次)で取得する(Ver.8.8で月次から
+    週次に変更、指示書「月次マスタのみでは月中の変更を反映できない」への対応)。
+    既に取得済みの日付(Ver.8.7の月次サンプリング含む)はキャッシュから即座に
+    返るため、追加で必要なのは新しく増えた週次サンプリング日のみ。
+    """
     days = trading_days(rng[0], rng[1])
-    month_days = month_start_trading_days(days)
+    sample_days = week_start_trading_days(days) if granularity == "week" else month_start_trading_days(days)
     if limit is not None:
-        month_days = month_days[:limit]
+        sample_days = sample_days[:limit]
 
-    print(f"master snapshots to fetch (monthly): {len(month_days)}", flush=True)
+    print(f"master snapshots to fetch ({granularity}): {len(sample_days)}", flush=True)
     succeeded, failed = 0, 0
-    for i, d in enumerate(month_days):
+    for i, d in enumerate(sample_days):
         try:
             data = jq._get("/equities/master", {"date": d}, use_cache=True)
             row_count = len(data.get("data", []))
@@ -123,9 +145,83 @@ def fetch_monthly_master_snapshots(rng: tuple[str, str], *, limit: int | None = 
         except Exception as error:
             failed += 1
             _append_progress({"date": d, "status": "error", "error": str(error)[:300], "kind": "master"})
-        print(f"[master {i+1}/{len(month_days)}] {d} ok={succeeded} failed={failed}", flush=True)
+        if (i + 1) % 10 == 0 or (i + 1) == len(sample_days):
+            print(f"[master {i+1}/{len(sample_days)}] {d} ok={succeeded} failed={failed}", flush=True)
 
-    return {"months_total": len(month_days), "succeeded": succeeded, "failed": failed}
+    return {"snapshots_total": len(sample_days), "succeeded": succeeded, "failed": failed,
+            "granularity": granularity}
+
+
+def fetch_financial_summaries(codes: list[str], *, limit: int | None = None) -> dict:
+    """[旧方式、Ver.8.8前半] グロース市場銘柄の決算短信サマリー(/v2/fins/summary)を
+    銘柄単位で取得する。**Ver.8.8で`/fins/summary`も`date`単独指定の一括取得方式
+    (fetch_financial_summaries_by_date参照)に対応していることが判明したため、
+    こちらは非推奨(呼び出し回数がdate単位より多く、対象を事前に選んだ676銘柄に
+    限定してしまう)。後方互換のため残す。**
+    """
+    target_codes = codes[:limit] if limit is not None else codes
+    print(f"financial summaries to fetch (code-by-code, legacy): {len(target_codes)}", flush=True)
+    succeeded, failed = 0, 0
+    for i, code in enumerate(target_codes):
+        try:
+            rows = jq.get_financial_statements(code, use_cache=True)
+            succeeded += 1
+            _append_progress({"code": code, "status": "ok", "rows": len(rows), "kind": "fins_summary"})
+        except Exception as error:
+            failed += 1
+            _append_progress({"code": code, "status": "error", "error": str(error)[:300], "kind": "fins_summary"})
+        if (i + 1) % 20 == 0 or (i + 1) == len(target_codes):
+            print(f"[fins_summary {i+1}/{len(target_codes)}] ok={succeeded} failed={failed}", flush=True)
+
+    return {"codes_total": len(target_codes), "succeeded": succeeded, "failed": failed}
+
+
+def fetch_financial_summaries_by_date(rng: tuple[str, str], *, limit: int | None = None) -> dict:
+    """決算短信サマリー(/v2/fins/summary)をdate単位(codeを指定しない)で取得する
+    (Ver.8.8で発見: bars/dailyと同様、dateのみでその日に開示された全市場の
+    決算短信が1回の応答で返ることを実通信で確認した)。銘柄を事前に676社に
+    限定する必要がなく、全市場の開示を取り逃さない。呼び出し数も全取引日数
+    (約486回)に収まり、旧方式(銘柄ごとに676回)より少ない。
+    """
+    days = trading_days(rng[0], rng[1])
+    if limit is not None:
+        days = days[:limit]
+
+    print(f"financial summaries to fetch (date-sliced): {len(days)} trading days", flush=True)
+    succeeded, failed = 0, 0
+    start_time = time.time()
+    for i, d in enumerate(days):
+        try:
+            data = jq._get("/fins/summary", {"date": d}, use_cache=True)
+            row_count = len(data.get("data", []))
+            succeeded += 1
+            _append_progress({"date": d, "status": "ok", "rows": row_count, "kind": "fins_summary_by_date"})
+        except Exception as error:
+            failed += 1
+            _append_progress({"date": d, "status": "error", "error": str(error)[:300], "kind": "fins_summary_by_date"})
+        if (i + 1) % 20 == 0 or (i + 1) == len(days):
+            elapsed = time.time() - start_time
+            print(f"[fins_summary_by_date {i+1}/{len(days)}] ok={succeeded} failed={failed} "
+                  f"elapsed={elapsed:.0f}s", flush=True)
+
+    return {"trading_days_total": len(days), "succeeded": succeeded, "failed": failed}
+
+
+def cross_check_trading_calendar(daily_dates: list[str], rng: tuple[str, str]) -> dict:
+    """holidaysライブラリ(market_calendar.is_market_holiday)で予測した取引日と、
+    実際にJ-Quantsから空でない応答が返った日を比較する(指示書「JPX営業日
+    カレンダーと照合し、取得漏れを確認する」)。
+    """
+    expected = set(trading_days(rng[0], rng[1]))
+    actual = set(daily_dates)
+    missing_from_actual = sorted(expected - actual)  # 取引日と予測したが未取得
+    unexpected_in_actual = sorted(actual - expected)  # 休場日と予測したが取得できた
+    return {
+        "expected_trading_days": len(expected),
+        "actual_fetched_days": len(actual),
+        "missing_from_actual": missing_from_actual,
+        "unexpected_extra_days": unexpected_in_actual,
+    }
 
 
 if __name__ == "__main__":
@@ -133,6 +229,6 @@ if __name__ == "__main__":
     rng = jq.get_subscription_date_range()
     if rng is None:
         raise RuntimeError("could not determine subscription date range")
-    master_result = fetch_monthly_master_snapshots(rng, limit=limit and max(limit // 20, 1))
+    master_result = fetch_master_snapshots(rng, granularity="week", limit=limit and max(limit // 5, 1))
     daily_result = fetch_all_daily_bars(rng, limit=limit)
     print(json.dumps({"master": master_result, "daily": daily_result}, indent=2, ensure_ascii=False))

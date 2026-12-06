@@ -43,6 +43,15 @@ class EdinetTemplateTests(unittest.TestCase):
 
 
 class JQuantsTemplateTests(unittest.TestCase):
+    def setUp(self):
+        # Ver.8.8: jquants_client._rate_limiterはモジュール読み込み時に1回だけ
+        # 作られるプロセス全体の共有状態のため、本クラスの複数のテストが実際に
+        # _get()の呼び出し経路を通ると(urlopen自体はモックしていても)、
+        # 蓄積された呼び出し回数が毎分5回の上限に達し、実際のtime.sleep()が
+        # 発生してテストスイート全体が遅くなる(発見済み、実測で約60秒)。
+        # テストごとにリセットして、他のテストの影響を受けないようにする。
+        jquants_client._rate_limiter = jquants_client.RateLimiter(max_calls_per_minute=5)
+
     def test_raises_clear_error_without_token_no_network_call(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(jquants_client.JQuantsAuthMissing):
@@ -192,6 +201,57 @@ class JQuantsTemplateTests(unittest.TestCase):
                     result = jquants_client._get("/equities/master", params, use_cache=True)
 
         self.assertEqual(result["data"][0]["Code"], "OLD")
+
+    def test_todays_date_query_is_not_treated_as_confirmed(self):
+        # Ver.8.8: 日付を指定していても、その日付が「当日」ならまだ確定していない
+        # (指示書「当日...を適切に扱う」「日付指定の有無だけで確定データと
+        # 判断しない」)。短いTTLでキャッシュを無効化し、再取得させる。
+        import datetime as dt
+        today_str = dt.date.today().isoformat()
+        with tempfile.TemporaryDirectory() as d:
+            cache_dir = Path(d)
+            with mock.patch.object(jquants_client, "CACHE_DIR", cache_dir):
+                params = {"date": today_str}
+                cache_file = jquants_client._cache_path("/equities/master", params)
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                stale_payload = {"url": "x", "fetched_at": time.time() - 999999,
+                                  "data": {"data": [{"Code": "STALE_TODAY"}]}}
+                cache_file.write_text(json.dumps(stale_payload), encoding="utf-8")
+
+                def fake_urlopen(request, timeout=None):
+                    return _FakeResponse(b'{"data": [{"Code": "FRESH_TODAY"}]}')
+
+                with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
+                     mock.patch("jquants_client.urllib.request.urlopen", side_effect=fake_urlopen):
+                    result = jquants_client._get("/equities/master", params, use_cache=True)
+
+        self.assertEqual(result["data"][0]["Code"], "FRESH_TODAY")
+
+    def test_recent_past_date_within_revision_window_uses_medium_ttl(self):
+        # Ver.8.8: 直近(_RECENT_REVISION_WINDOW_DAYS以内)の過去日付は、訂正が
+        # 入る可能性があるため無期限キャッシュにはしない(中間TTL=1日)。
+        # 1日より古いキャッシュなら再取得するはず。
+        import datetime as dt
+        recent_date = (dt.date.today() - dt.timedelta(days=5)).isoformat()
+        with tempfile.TemporaryDirectory() as d:
+            cache_dir = Path(d)
+            with mock.patch.object(jquants_client, "CACHE_DIR", cache_dir):
+                params = {"date": recent_date}
+                cache_file = jquants_client._cache_path("/equities/master", params)
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                # 2日前に取得したことにする(中間TTL=1日を超えている)
+                stale_payload = {"url": "x", "fetched_at": time.time() - 172800,
+                                  "data": {"data": [{"Code": "STALE_RECENT"}]}}
+                cache_file.write_text(json.dumps(stale_payload), encoding="utf-8")
+
+                def fake_urlopen(request, timeout=None):
+                    return _FakeResponse(b'{"data": [{"Code": "REVISED_RECENT"}]}')
+
+                with mock.patch.dict(os.environ, {"JQUANTS_API_KEY": "dummy"}, clear=True), \
+                     mock.patch("jquants_client.urllib.request.urlopen", side_effect=fake_urlopen):
+                    result = jquants_client._get("/equities/master", params, use_cache=True)
+
+        self.assertEqual(result["data"][0]["Code"], "REVISED_RECENT")
 
     def test_cache_key_ignores_none_valued_params(self):
         # Ver.8.7で発見: {"date": d}と{"date": d, "code": None}は実際には同じ

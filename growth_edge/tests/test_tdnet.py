@@ -25,11 +25,17 @@ class TdnetCodeConversionTests(unittest.TestCase):
     def test_returns_none_for_non_trailing_zero(self):
         self.assertIsNone(tdnet._tdnet_code_to_security_code("36921"))
 
-    def test_preserves_five_character_code_for_alphanumeric_issue_code(self):
-        # Ver.8.7: 2024年以降のTSE英数字コード(例:"130A0")を旧ルールで4桁に
-        # 切り詰めると"130A"という実在しないコードになってしまう(J-Quantsの
-        # 実際のCode値は5桁の"130A0")。英字を含む場合は5桁のまま返すべき。
-        self.assertEqual(tdnet._tdnet_code_to_security_code("130A0"), "130A0")
+    def test_converts_alphanumeric_issue_code_to_four_character_form(self):
+        # Ver.8.8訂正: "130A"(4桁)は実在する正式なコードであり、"130A0"は
+        # J-Quants等が使う5桁の局所コード(末尾0=普通株式)にすぎない。両者は
+        # 同一銘柄を指すため、数字コードと同じ規則で4桁へ変換してよい
+        # (security_codes.py、Ver.8.7時点の「英字を含む場合は変換しない」は誤り)。
+        self.assertEqual(tdnet._tdnet_code_to_security_code("130A0"), "130A")
+
+    def test_preferred_share_class_is_not_converted(self):
+        # 末尾が0以外(種類株式等)は別の銘柄のため変換しない
+        # (実データで確認済み、security_codes.py参照: 伊藤園の優先株式"25935")。
+        self.assertIsNone(tdnet._tdnet_code_to_security_code("25935"))
 
 
 class TdnetRowParsingTests(unittest.TestCase):

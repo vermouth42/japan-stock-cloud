@@ -34,6 +34,7 @@ import execution_model as em
 import jquants_client as jq
 import monte_carlo as mc
 import risk_manager as rm
+import security_codes as sc
 import walk_forward as wf
 import yaml
 
@@ -44,11 +45,22 @@ MARKET_CAP_MAX_JPY = 30_000_000_000
 
 def load_progress_dates() -> tuple[list[str], list[str]]:
     """jquants_bulk_fetch.pyの進捗ログから、取得済みの日足日付・masterスナップショット
-    日付を読む(ネットワークには接続しない、キャッシュから即時取得する前提)。"""
+    日付を読む(ネットワークには接続しない、キャッシュから即時取得する前提)。
+
+    Ver.8.8で発見・修正: 進捗ログにはmaster("date"キー)・日足("date"キー、kind無し)
+    に加えてfins_summary("code"キー、"date"キーを持たない)・
+    fins_summary_by_date("date"キーを持つ)のログ行も混在するようになった。
+    日足日付の抽出条件が`kind != "master"`のみだったため、fins_summaryの
+    ログ行まで日足として扱おうとしてKeyErrorになっていた。日足(kindキー自体を
+    持たない)は、master・fins_summary・fins_summary_by_dateのいずれでもない
+    行として判定する。
+    """
     lines = [json.loads(l) for l in (ROOT / "cache" / "jquants_bulk_fetch_progress.jsonl")
              .read_text(encoding="utf-8").splitlines()]
+    non_daily_kinds = ("master", "fins_summary", "fins_summary_by_date")
     master_dates = sorted({l["date"] for l in lines if l.get("kind") == "master" and l.get("status") == "ok"})
-    daily_dates = sorted({l["date"] for l in lines if l.get("kind") != "master" and l.get("status") == "ok"})
+    daily_dates = sorted({l["date"] for l in lines
+                          if l.get("kind") not in non_daily_kinds and l.get("status") == "ok"})
     return master_dates, daily_dates
 
 
@@ -118,7 +130,14 @@ def main(limit_codes: int | None = None) -> dict:
     print(f"master snapshots: {len(master_dates)}, daily dates: {len(daily_dates)}")
 
     bars_by_code = build_bars_by_code(daily_dates)
-    print(f"codes with bars: {len(bars_by_code)}")
+    # 普通株式以外(優先株式等、security_codes.is_common_stock_suffixがFalseになる
+    # もの)を候補から除外する(指示書「種類株式等を誤って統合しないこと」)。
+    # Ver.8.8で確認済み: 本データセットでは優先株式は全て東証プライムの大型株
+    # であり、グロース市場+時価総額50-300億円の条件では元々0件だった(影響なし)。
+    # それでも将来のデータでは混入する可能性があるため、明示的に除外しておく。
+    bars_by_code = {code: bars for code, bars in bars_by_code.items()
+                    if sc.is_common_stock_suffix(code[4])}
+    print(f"codes with bars (common stock only): {len(bars_by_code)}")
 
     membership = build_growth_membership_by_snapshot(master_dates)
 

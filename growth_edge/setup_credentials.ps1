@@ -1,4 +1,4 @@
-# setup_credentials.ps1 - Save EDINET/J-Quants API keys into growth_edge\.env safely (Ver.8.7)
+# setup_credentials.ps1 - Save EDINET/J-Quants API keys into growth_edge\.env safely (Ver.8.8)
 #
 # Run this yourself in your own PowerShell window. Claude Code's tool calls cannot
 # run this script, because their stdin is redirected to the null device and cannot
@@ -32,6 +32,15 @@ $envPath = Join-Path $PSScriptRoot ".env"
 $null = & git check-ignore -q $envPath 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Error ".env is not confirmed excluded by .gitignore. Refusing to write any secret. Fix .gitignore first, then re-run this script."
+    exit 1
+}
+
+# Ver.8.8: .gitignore only stops a file from being added in the FUTURE. If .env
+# was ever committed before the ignore rule existed, Git keeps tracking it
+# regardless of .gitignore, so this check is a separate, necessary condition.
+$null = & git ls-files --error-unmatch $envPath 2>$null
+if ($LASTEXITCODE -eq 0) {
+    Write-Error ".env is already tracked by Git (committed before .gitignore took effect). Refusing to write any secret. Run 'git rm --cached .env' first, then re-run this script."
     exit 1
 }
 

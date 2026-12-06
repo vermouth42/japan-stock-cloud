@@ -1,21 +1,21 @@
 {
   "data_source": "J-Quants (jquants_bulk_fetch.py cache)",
-  "master_snapshots_used": 25,
-  "daily_dates_used": 486,
-  "codes_with_bars": 4646,
-  "candidate_codes_used": 4646,
+  "master_snapshots_used": 117,
+  "daily_dates_used": 487,
+  "codes_with_bars": 4639,
+  "candidate_codes_used": 4639,
   "walk_forward_pooled": {
     "trade_count": 51,
     "win_rate_pct": 41.17647058823529,
-    "profit_factor": 1.457012761808026,
-    "expectancy_jpy": 3453.105533389094,
-    "realized_risk_reward": 2.081446802582894,
-    "avg_r_multiple": 0.22893795068134074,
+    "profit_factor": 1.4521208926624998,
+    "expectancy_jpy": 3416.1434574326067,
+    "realized_risk_reward": 2.0744584180892853,
+    "avg_r_multiple": 0.22677018311456265,
     "max_drawdown_pct": 10.140033166465425,
-    "total_return_pct": 17.610838220284368,
+    "total_return_pct": 17.42233163290629,
     "max_losing_streak": 5,
-    "avg_holding_sessions": 3.5294117647058822,
-    "total_fees_jpy": 55669.37648567697,
+    "avg_holding_sessions": 3.549019607843137,
+    "total_fees_jpy": 55756.24235945779,
     "by_year": {
       "2025": {
         "trade_count": 18,
@@ -25,7 +25,7 @@
       "2026": {
         "trade_count": 33,
         "win_rate_pct": 42.42424242424242,
-        "total_pnl_jpy": 196705.27827086762
+        "total_pnl_jpy": 194820.21239708678
       }
     },
     "by_month": {
@@ -87,7 +87,7 @@
       "2026-09": {
         "trade_count": 5,
         "win_rate_pct": 40.0,
-        "total_pnl_jpy": 1037.5008287590827
+        "total_pnl_jpy": -847.5650450217508
       }
     },
     "per_window_max_drawdown_pct": {
@@ -103,26 +103,26 @@
     "prob_reach_target": 0.0,
     "median_trades_to_target": null,
     "prob_ruin": 0.0,
-    "worst_drawdown_pct_p95": 22.77996058876691,
+    "worst_drawdown_pct_p95": 22.779960588766922,
     "trade_count_warning": false,
     "block_size": 1,
     "gap_risk_applied": false,
     "estimated_calendar_days_to_target": null
   },
-  "raw_signals": 3888,
+  "raw_signals": 3890,
   "eligible_signals": 111,
   "metrics": {
     "trade_count": 51,
     "win_rate_pct": 43.13725490196079,
-    "profit_factor": 1.7661876412685595,
-    "expectancy_jpy": 6143.687575583463,
-    "realized_risk_reward": 2.328156436217647,
-    "avg_r_multiple": 0.2997462193821439,
+    "profit_factor": 1.7592732550521997,
+    "expectancy_jpy": 6088.244461648732,
+    "realized_risk_reward": 2.3190420180233544,
+    "avg_r_multiple": 0.2975784518153658,
     "max_drawdown_pct": 9.980437626241079,
-    "total_return_pct": 31.332806635475645,
+    "total_return_pct": 31.050046754408513,
     "max_losing_streak": 5,
-    "avg_holding_sessions": 3.607843137254902,
-    "total_fees_jpy": 59731.265399861724,
+    "avg_holding_sessions": 3.627450980392157,
+    "total_fees_jpy": 59861.56421053296,
     "by_year": {
       "2025": {
         "trade_count": 18,
@@ -132,7 +132,7 @@
       "2026": {
         "trade_count": 33,
         "win_rate_pct": 45.45454545454545,
-        "total_pnl_jpy": 333924.96242278046
+        "total_pnl_jpy": 331097.36361210915
       }
     },
     "by_month": {
@@ -194,7 +194,7 @@
       "2026-09": {
         "trade_count": 4,
         "win_rate_pct": 50.0,
-        "total_pnl_jpy": 49220.406842113516
+        "total_pnl_jpy": 46392.80803144224
       }
     }
   }

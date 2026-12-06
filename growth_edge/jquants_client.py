@@ -60,12 +60,21 @@ env_config.load_local_env()  # growth_edge/.env (gitignore済み)があれば読
 BASE_URL = "https://api.jquants.com/v2"
 CACHE_DIR = Path(__file__).resolve().parent / "cache" / "jquants"
 
-# Ver.8.7: "date"/"from"/"to"のいずれも指定しない呼び出しは「最新(未確定)データ」
-# を意味する(例: 銘柄マスタをdate無しで呼ぶと「今日時点」の最新スナップショットが
-# 返る)。これは時間が経てば内容が変わり得るため、確定済みの過去日付指定のクエリ
-# (無期限キャッシュ)とは区別し、短いTTLでのみキャッシュする(指示書「日付未指定の
-# 最新データと過去確定データのキャッシュ有効期限を区別する」への対応)。
-_LATEST_DATA_CACHE_TTL_SECONDS = 3600.0  # 1時間
+# Ver.8.7で導入、Ver.8.8で3段階に修正: 日付指定の有無だけでは「確定済みデータ」
+# かどうかを正しく判定できない(指示書2章「日付指定の有無だけで確定データと
+# 判断しない」)。実際には以下の3段階で扱う:
+#   (a) date/from/toを一切指定しない「最新」問い合わせ → 短いTTL(1時間)。
+#   (b) 指定した日付(またはtoの終端)が「今日以降」(当日・将来日) → 未確定のため
+#       同じ短いTTL(1時間)を適用する(当日分はまだ終値が確定していない、
+#       将来日は本来データが存在しないはずだが、万一レスポンスがあっても
+#       確定扱いしない)。
+#   (c) 指定した日付が過去で、かつ_RECENT_REVISION_WINDOW_DAYS以内(直近の
+#       訂正が入りうる期間) → 中間TTL(1日)。J-Quantsが訂正済みデータで
+#       過去の応答を上書きする可能性に備える(指示書「訂正された過去データ」)。
+#   (d) それより古い確定済みデータ → 無期限キャッシュ(従来通り)。
+_LATEST_DATA_CACHE_TTL_SECONDS = 3600.0       # 1時間((a)(b)共通)
+_RECENT_REVISION_CACHE_TTL_SECONDS = 86400.0  # 1日((c))
+_RECENT_REVISION_WINDOW_DAYS = 30             # (c)の対象期間
 _TEMPORAL_PARAM_KEYS = ("date", "from", "to")
 
 
@@ -183,12 +192,33 @@ def _cache_path(path: str, params: dict | None) -> Path:
     return CACHE_DIR / f"{safe_name}.json"
 
 
-def _is_latest_data_query(params: dict | None) -> bool:
-    """date/from/toのいずれも指定されていない呼び出しは「最新(未確定)データ」の
-    問い合わせとみなす(_LATEST_DATA_CACHE_TTL_SECONDS参照)。"""
+def _cache_ttl_seconds(params: dict | None) -> float | None:
+    """このクエリのキャッシュ有効期限(秒)を返す。Noneは無期限(確定済みの古い
+    過去データ)を意味する。Ver.8.8で3段階化(モジュール先頭のコメント参照)。
+    """
+    import datetime as _dt
+
     if not params:
-        return True
-    return not any(params.get(k) is not None for k in _TEMPORAL_PARAM_KEYS)
+        return _LATEST_DATA_CACHE_TTL_SECONDS  # date/from/toが無い=最新問い合わせ
+
+    temporal_values = [params.get(k) for k in _TEMPORAL_PARAM_KEYS if params.get(k) is not None]
+    if not temporal_values:
+        return _LATEST_DATA_CACHE_TTL_SECONDS
+
+    # 複数ある場合(from+to等)は最も新しい(未来に近い)値で判定する。
+    # 日付形式でない値(code等)が混入している可能性は無視する(ValueErrorは
+    # 「判定できない→安全側で最新扱い」とする)。
+    today = _dt.date.today()
+    try:
+        latest_date = max(_dt.date.fromisoformat(v) for v in temporal_values)
+    except ValueError:
+        return _LATEST_DATA_CACHE_TTL_SECONDS
+
+    if latest_date >= today:
+        return _LATEST_DATA_CACHE_TTL_SECONDS  # 当日・将来日は未確定
+    if (today - latest_date).days <= _RECENT_REVISION_WINDOW_DAYS:
+        return _RECENT_REVISION_CACHE_TTL_SECONDS  # 訂正が入りうる直近期間
+    return None  # 十分に古い、確定済みデータ(無期限キャッシュ)
 
 
 def _read_cache(cache_file: Path) -> dict | None:
@@ -234,17 +264,19 @@ def _get(
     use_cache=True(既定)の場合、同じpath+paramsで過去に取得済みのレスポンスが
     cache/jquants/にあればネットワークに接続せずそれを返す(途中再開・レート制限
     節約のため)。force_refresh=Trueで強制的に再取得する。
-    date/from/toのいずれも指定しない「最新データ」の問い合わせは、
-    _LATEST_DATA_CACHE_TTL_SECONDSを超えたキャッシュを無効とみなし再取得する
-    (確定済みの過去日付指定クエリは無期限にキャッシュする)。
+    日付指定の有無だけでキャッシュの有効期限を決めるのではなく、
+    `_cache_ttl_seconds()`が当日・将来日・直近(訂正の可能性がある期間)・
+    十分に古い確定済みデータの4段階を判定する(指示書「日付指定の有無だけで
+    確定データと判断しない」「当日、将来日、訂正された過去データ...を適切に
+    扱う」への対応)。
     """
     cache_file = _cache_path(path, params)
     if use_cache and not force_refresh and cache_file.exists():
         cached = _read_cache(cache_file)
         if cached is not None:
-            is_latest = _is_latest_data_query(params)
+            ttl = _cache_ttl_seconds(params)
             age = time.time() - cached["fetched_at"]
-            if not is_latest or age <= _LATEST_DATA_CACHE_TTL_SECONDS:
+            if ttl is None or age <= ttl:
                 stats.cache_hits += 1
                 return cached["data"]
 
