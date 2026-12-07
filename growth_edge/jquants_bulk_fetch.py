@@ -128,9 +128,19 @@ def fetch_master_snapshots(rng: tuple[str, str], *, granularity: str = "week",
     週次に変更、指示書「月次マスタのみでは月中の変更を反映できない」への対応)。
     既に取得済みの日付(Ver.8.7の月次サンプリング含む)はキャッシュから即座に
     返るため、追加で必要なのは新しく増えた週次サンプリング日のみ。
+
+    Ver.9.0追加監査指示書「日次ユニバース」対応: granularity="day"で全取引日
+    (約487回)を取得し、週次サンプリング(週内の新規上場・市場変更・上場廃止を
+    取りこぼす近似)を解消する。既に取得済みの週次サンプリング日はキャッシュから
+    即座にスキップされるため、追加で必要なのは新しく増えた日次分のみ。
     """
     days = trading_days(rng[0], rng[1])
-    sample_days = week_start_trading_days(days) if granularity == "week" else month_start_trading_days(days)
+    if granularity == "day":
+        sample_days = days
+    elif granularity == "week":
+        sample_days = week_start_trading_days(days)
+    else:
+        sample_days = month_start_trading_days(days)
     if limit is not None:
         sample_days = sample_days[:limit]
 
@@ -174,6 +184,41 @@ def fetch_financial_summaries(codes: list[str], *, limit: int | None = None) -> 
             print(f"[fins_summary {i+1}/{len(target_codes)}] ok={succeeded} failed={failed}", flush=True)
 
     return {"codes_total": len(target_codes), "succeeded": succeeded, "failed": failed}
+
+
+def fetch_valuation_by_date(rng: tuple[str, str], *, limit: int | None = None) -> dict:
+    """バリュエーション指標(/v2/equities/valuation)をdate単位(codeを指定しない)で
+    取得する(Ver.9.0追加監査指示書「valuationへのMktCap移行」対応)。bars/daily・
+    fins/summaryと同様、dateのみでその日の全上場銘柄分が1回の応答で返ることを
+    公式仕様(jpx-jquants.com/en/spec/eq-valuation、確認日2026-12-08)で確認した。
+    銘柄単位(1銘柄ずつcode指定、約2,740〜4,639回)よりdate単位(約486回、全取引日)
+    の方が呼び出し回数が少なく、かつ事前に対象銘柄を選ぶ必要がなく全市場を
+    横断的にカバーできる(bars/dailyで採用した方式と同じ理由)。
+    """
+    days = trading_days(rng[0], rng[1])
+    if limit is not None:
+        days = days[:limit]
+
+    print(f"valuation to fetch (date-sliced): {len(days)} trading days", flush=True)
+    succeeded, failed = 0, 0
+    start_time = time.time()
+    for i, d in enumerate(days):
+        try:
+            data = jq._get("/equities/valuation", {"date": d}, use_cache=True)
+            row_count = len(data.get("data", []))
+            succeeded += 1
+            _append_progress({"date": d, "status": "ok", "rows": row_count, "kind": "valuation_by_date"})
+        except Exception as error:
+            failed += 1
+            _append_progress({"date": d, "status": "error", "error": str(error)[:300], "kind": "valuation_by_date"})
+        if (i + 1) % 20 == 0 or (i + 1) == len(days):
+            elapsed = time.time() - start_time
+            print(f"[valuation_by_date {i+1}/{len(days)}] ok={succeeded} failed={failed} "
+                  f"calls_made={jq.stats.calls_made} cache_hits={jq.stats.cache_hits} "
+                  f"elapsed={elapsed:.0f}s", flush=True)
+
+    return {"trading_days_total": len(days), "succeeded": succeeded, "failed": failed,
+            "stats": jq.stats.as_dict()}
 
 
 def fetch_financial_summaries_by_date(rng: tuple[str, str], *, limit: int | None = None) -> dict:

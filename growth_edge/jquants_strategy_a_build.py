@@ -120,7 +120,10 @@ def _summarize_eligible_events(eligible: list[dict]) -> dict:
 
 def main(limit_codes: int | None = None) -> dict:
     master_dates, daily_dates = jb.load_progress_dates()
-    bars_by_code = jb.build_bars_by_code(daily_dates)
+    # Ver.9.0追加監査指示書「valuationへのMktCap移行」対応(DECISION_LOG.md参照)。
+    market_cap_from_valuation = jb.build_market_cap_by_code_from_valuation(daily_dates)
+    bars_by_code = jb.build_bars_by_code(
+        daily_dates, market_cap_by_code_from_valuation=market_cap_from_valuation)
 
     fins_dates = load_fins_summary_dates()
     print(f"fins/summary dates available: {len(fins_dates)}")

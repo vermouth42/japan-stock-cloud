@@ -64,10 +64,47 @@ def load_progress_dates() -> tuple[list[str], list[str]]:
     return master_dates, daily_dates
 
 
-def build_bars_by_code(daily_dates: list[str]) -> dict[str, list[dict]]:
+def build_market_cap_by_code_from_valuation(daily_dates: list[str]) -> dict[str, dict[str, float]]:
+    """Ver.9.0追加監査指示書「valuationへのMktCap移行」対応。bars/dailyのMktCap列は
+    2026-12-28に提供終了予定であることを公式リリースノート(jpx-jquants.com、
+    確認日2026-12-08)で再確認した(DECISION_LOG.md参照)。移行先の
+    `/v2/equities/valuation`をdate単位で取得し、code→date→時価総額(百万円)の
+    辞書を返す(bars/dailyのMktCapと同じ単位)。
+
+    valuation側のMktCapは自己株式を除いた株式数×終値で計算されており、bars/daily
+    (自己株式を含む株式数)とは定義が異なるため厳密には一致しない(公式仕様で
+    確認済み)。ETF・ETN・新規上場直後(初回決算前)の銘柄はvaluation側がNullになる
+    ことがあるため、呼び出し側(build_bars_by_code)でbars/dailyのMktCapに
+    フォールバックする設計とする。
+    """
+    out: dict[str, dict[str, float]] = defaultdict(dict)
+    for d in daily_dates:
+        data = jq._get("/equities/valuation", {"date": d}, use_cache=True)
+        for row in data.get("data", []):
+            code = row.get("Code")
+            mktcap = row.get("MktCap")
+            row_date = row.get("Date") or d
+            if code and mktcap is not None:
+                out[code][row_date] = mktcap
+    return out
+
+
+def build_bars_by_code(daily_dates: list[str], *,
+                        market_cap_by_code_from_valuation: dict[str, dict[str, float]] | None = None
+                        ) -> dict[str, list[dict]]:
     """date単位の日足レスポンス(キャッシュ済み)をcode単位のbars_by_codeに変換する。
     既存のbreakout.py/backtest.pyが期待する辞書キー(date/code/open/high/low/close/volume)
     に合わせる。MktCapも保持する(時価総額スクリーニングに使う)。
+
+    Ver.9.0追加監査指示書「株式分割・併合の公式調整係数への移行」対応。open/high/
+    low/close/volumeキーには、生値(O/H/L/C/Vo)ではなく公式の分割調整済み値
+    (AdjO/AdjH/AdjL/AdjC/AdjVo、J-QuantsのAdjFactorに基づき連続的に調整済み)を
+    使う。これにより、backtest.py側で分割・併合を価格ジャンプから推測する従来の
+    ヒューリスティック(em.detect_price_reset_ratio/is_plausible_split_ratio)が
+    実質的に不要になる(真の分割では調整済み価格が連続するため、ジャンプ自体が
+    発生しない。ヒューリスティックはフォールバックの安全網としてコードに残す)。
+    全キャッシュ(2,055,809行)を走査し、生値が存在する行で調整済み値が欠損している
+    例は0件であることを確認済み(DECISION_LOG.md参照)。
     """
     bars_by_code: dict[str, list[dict]] = defaultdict(list)
     for d in daily_dates:
@@ -76,11 +113,29 @@ def build_bars_by_code(daily_dates: list[str]) -> dict[str, list[dict]]:
             o, h, l, c = row.get("O"), row.get("H"), row.get("L"), row.get("C")
             if o is None or h is None or l is None or c is None:
                 continue  # 売買停止・欠損日(捏造しない、スキップする)
+            ao, ah, al, ac = row.get("AdjO"), row.get("AdjH"), row.get("AdjL"), row.get("AdjC")
+            avo = row.get("AdjVo")
+            if ao is None or ah is None or al is None or ac is None:
+                # 生値はあるが調整済み値が無い(未確認の想定外ケース)。捏造せず、
+                # 生値をそのまま使う(分割調整なしの保守的フォールバック)よう残すが、
+                # 監査ログで追跡できるようにeventとして記録はしない(本関数は
+                # audit_log非対応のため)。NEXT_ACTIONS.mdで引き続き監視する。
+                ao, ah, al, ac = o, h, l, c
+                avo = row.get("Vo")
+            # Ver.9.0追加監査指示書「valuationへのMktCap移行」対応。指定時は
+            # valuationエンドポイント由来の時価総額を優先し、該当日が無い場合
+            # (ETF・ETN・新規上場直後等)はbars/dailyのMktCapにフォールバックする
+            # (bars/dailyのMktCapは2026-12-28提供終了予定、DECISION_LOG.md参照)。
+            market_cap = row.get("MktCap")
+            if market_cap_by_code_from_valuation is not None:
+                valuation_cap = market_cap_by_code_from_valuation.get(row["Code"], {}).get(row["Date"])
+                if valuation_cap is not None:
+                    market_cap = valuation_cap
             bars_by_code[row["Code"]].append({
                 "date": row["Date"], "code": row["Code"],
-                "open": float(o), "high": float(h), "low": float(l), "close": float(c),
-                "volume": float(row.get("Vo") or 0),
-                "market_cap_million_jpy": row.get("MktCap"),
+                "open": float(ao), "high": float(ah), "low": float(al), "close": float(ac),
+                "volume": float(avo or 0),
+                "market_cap_million_jpy": market_cap,
             })
     for code in bars_by_code:
         bars_by_code[code].sort(key=lambda b: b["date"])
@@ -129,7 +184,10 @@ def main(limit_codes: int | None = None) -> dict:
     master_dates, daily_dates = load_progress_dates()
     print(f"master snapshots: {len(master_dates)}, daily dates: {len(daily_dates)}")
 
-    bars_by_code = build_bars_by_code(daily_dates)
+    # Ver.9.0追加監査指示書「valuationへのMktCap移行」対応(DECISION_LOG.md参照)。
+    market_cap_from_valuation = build_market_cap_by_code_from_valuation(daily_dates)
+    bars_by_code = build_bars_by_code(
+        daily_dates, market_cap_by_code_from_valuation=market_cap_from_valuation)
     # 普通株式以外(優先株式等、security_codes.is_common_stock_suffixがFalseになる
     # もの)を候補から除外する(指示書「種類株式等を誤って統合しないこと」)。
     # Ver.8.8で確認済み: 本データセットでは優先株式は全て東証プライムの大型株

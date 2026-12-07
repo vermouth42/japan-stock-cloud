@@ -317,12 +317,31 @@ def run_backtest(
         if legacy_capacity_risk_conflation:
             halted_after_gap = intraday_halt.halted  # 旧実装: 満席も区別せず持ち越す
         else:
+            # 自己点検で発見した既知の軽微な非対称性(未修正、次ラウンドへ引き継ぎ):
+            # このintraday再判定はdd_cooldown_remaining(="cooldown"方針専用の変数、
+            # 他の方針では常に0)のみを見ており、当日②のギャップ決済そのもので
+            # 新たに最大DD基準を超えた場合、その日のうちは③の新規発注を止めず、
+            # 翌日の⑤判定から停止が始まる(1日遅れる)。「intraday_halt.
+            # drawdown_halt_active」を直接ORすれば同日から止められるが、
+            # "cooldown"方針ではクールダウン終了後も等価的にDDが基準を超えたまま
+            # (equityが回復していない)ことが多く、それをそのままORすると
+            # クールダウンによる解除そのものが機能しなくなる(回帰テストで確認済み、
+            # 単純な修正では解決しない)。正式方針("none")はこの非対称性の影響が
+            # 相対的に小さい(どのみち恒久停止のため)。DECISION_LOG.md参照。
             halted_after_gap = intraday_halt.daily_or_weekly_loss_halt or dd_cooldown_remaining > 0
 
         day_entries_skipped = (halted_for_today or halted_after_gap) and prior_date is not None
         if day_entries_skipped:
+            # Ver.9.0追加監査指示書3章「DD停止前後のシグナル数...を記録する」対応。
+            # 正式な口座(系列A)が停止している日に、もし停止していなければ③の
+            # 候補ループに入ったはずのシグナル数を記録する(仮想的な取引機会の件数
+            # のみ。仮想的な約定・損益は計算せず、実際の確定損益には一切混入させない)。
+            # この件数自体がdd_release_policy="no_dd_stop"(系列B、研究用途)での
+            # 実際の約定試行数の上限に相当する。
+            shadow_signal_count = len(signals_by_date.get(prior_date, []))
             _log("day_entries_skipped", date=date, code=None, category="RISK_HALT",
                  halted_for_today=halted_for_today, halted_after_gap=halted_after_gap,
+                 shadow_signal_count=shadow_signal_count,
                  reasons="; ".join(intraday_halt.reasons) if intraday_halt.reasons else None)
 
         # --- ③ 寄付き時点で利用可能な資金・信用余力による新規発注(②までのequityのみ使う) ---

@@ -109,7 +109,12 @@ def main() -> dict:
     master_dates, daily_dates = jb.load_progress_dates()
     print(f"master snapshots: {len(master_dates)}, daily dates: {len(daily_dates)}", flush=True)
 
-    bars_by_code = jb.build_bars_by_code(daily_dates)
+    # Ver.9.0追加監査指示書「valuationへのMktCap移行」対応。bars/dailyのMktCap
+    # (2026-12-28提供終了予定)の代わりにvaluationエンドポイント由来の値を使う
+    # (該当日が無い銘柄はbars/dailyのMktCapにフォールバック、DECISION_LOG.md参照)。
+    market_cap_from_valuation = jb.build_market_cap_by_code_from_valuation(daily_dates)
+    bars_by_code = jb.build_bars_by_code(
+        daily_dates, market_cap_by_code_from_valuation=market_cap_from_valuation)
     bars_by_code = filter_common_stock_only(bars_by_code)
     print(f"candidate codes (common stock only): {len(bars_by_code)}", flush=True)
 

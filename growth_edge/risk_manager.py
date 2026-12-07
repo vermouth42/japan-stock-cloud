@@ -24,7 +24,16 @@ class RiskConfig:
     forbid_averaging_down: bool = True
     forbid_post_entry_stop_widening: bool = True
     allow_margin: bool = True
-    margin_multiple: float = 3.3  # 制度信用の一般的な最大信用倍率(暫定、DECISION_LOG.md参照)
+    # Ver.9.0追加監査指示書「信用余力・現物余力・取引費用の精緻化」対応。制度信用の
+    # 委託保証金率30%(複数の証券会社の説明で確認、確認日2026-12-08、DECISION_LOG.md
+    # 参照。JPX自体の単一の公式数値は見つけられていない、証券会社ごとに上回る場合も
+    # ある)から導かれる最大信用倍率1/0.30=3.333...を使う(旧暫定値3.3から精度を
+    # わずかに改善)。維持率(最低保証金維持率、一般に20%程度だが証券会社ごとに
+    # 異なる)に基づく追加の保証金請求(margin call・強制決済)は本シミュレーションでは
+    # モデル化していない(最大DD停止が10%で新規発注を止めるため、本戦略の実際の
+    # 損失規模ではこの閾値に近づく前に停止がかかる想定だが、この想定自体は未検証。
+    # NEXT_ACTIONS.md参照)。
+    margin_multiple: float = 1 / 0.30
     # Ver.9.0監査指示書P1「最大DD停止の解除条件を明確化する」対応。
     # 「equityが戻せば解除する」という条件は、新規発注を止めている間はそもそも新しい
     # 損益が発生しないため(既存建玉がすべて決済済みなら特に)equityが変化せず、
@@ -51,7 +60,7 @@ class RiskConfig:
             forbid_averaging_down=c.get("forbid_averaging_down", True),
             forbid_post_entry_stop_widening=c.get("forbid_post_entry_stop_widening", True),
             allow_margin=c.get("allow_margin", True),
-            margin_multiple=c.get("margin_multiple", 3.3),
+            margin_multiple=c.get("margin_multiple", 1 / 0.30),
             drawdown_stop_cooldown_sessions=c.get("drawdown_stop_cooldown_sessions", 20),
         )
 

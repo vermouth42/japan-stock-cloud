@@ -300,52 +300,80 @@ def _get(
         )
 
     key = _api_key()
-    query = ""
-    if params:
-        # Ver.8.7: 手動の "&".join では値が未エンコードのままURLに入っていた。
-        # urllib.parse.urlencodeで適切にパーセントエンコードする(指示書
-        # 「URLパラメータを適切にエンコードする」)。
-        filtered = {k: v for k, v in params.items() if v is not None}
-        if filtered:
-            query = "?" + urllib.parse.urlencode(filtered)
-    url = BASE_URL + path + query
-    request = urllib.request.Request(url, headers={"x-api-key": key})
 
-    attempt = 0
-    while True:
-        _rate_limiter.wait_if_needed()
-        stats.calls_made += 1
-        network_start = time.monotonic()
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                data = json.loads(response.read().decode("utf-8"))
-            stats.total_network_seconds += time.monotonic() - network_start
-            row_count = len(data.get("data", [])) if isinstance(data, dict) else 0
+    # Ver.9.0追加監査指示書「ページネーション対策」対応。J-Quants APIはレスポンスが
+    # 約5,000,000バイトを超えると`pagination_key`を返し、1回のレスポンスには
+    # 一部のデータしか含まれない(公式仕様、jpx-jquants.com/en/spec/pagination)。
+    # これまで`_get()`はこのキーを一切見ておらず、該当した場合はデータが無警告で
+    # 欠落していた可能性がある(既存キャッシュ1175件を全件走査した結果、
+    # pagination_keyが実際に現れた例は0件だったため、現時点のデータ量では
+    # 実害は確認されていないが、将来のデータ蓄積・valuationエンドポイント移行で
+    # 該当しうるため、ここで対応する)。`pagination_key`が無くなるまで同一の
+    # 検索条件のまま`&pagination_key=...`を付けて再取得し、`data`配列を連結する。
+    def _fetch_all_pages() -> dict:
+        merged: dict | None = None
+        page_params = dict(params) if params else {}
+        while True:
+            page_query = ""
+            filtered_page = {k: v for k, v in page_params.items() if v is not None}
+            if filtered_page:
+                page_query = "?" + urllib.parse.urlencode(filtered_page)
+            page_url = BASE_URL + path + page_query
+            page_request = urllib.request.Request(page_url, headers={"x-api-key": key})
+            attempt = 0
+            while True:
+                _rate_limiter.wait_if_needed()
+                stats.calls_made += 1
+                network_start = time.monotonic()
+                try:
+                    with urllib.request.urlopen(page_request, timeout=timeout) as response:
+                        page_data = json.loads(response.read().decode("utf-8"))
+                    stats.total_network_seconds += time.monotonic() - network_start
+                    break
+                except urllib.error.HTTPError as error:
+                    stats.total_network_seconds += time.monotonic() - network_start
+                    if error.code == 429 and attempt < max_retries:
+                        stats.retries_429 += 1
+                        retry_after = error.headers.get("Retry-After") if error.headers else None
+                        wait_seconds = float(retry_after) if retry_after else (2 ** attempt) * 5.0
+                        time.sleep(wait_seconds)
+                        stats.total_wait_seconds += wait_seconds
+                        attempt += 1
+                        continue
+                    stats.errors += 1
+                    if error.code == 429:
+                        raise JQuantsRateLimitExceeded(
+                            f"J-Quants rate limit (429) persisted after {max_retries} retries for {path}"
+                        ) from error
+                    body = error.read().decode("utf-8", errors="replace") if hasattr(error, "read") else ""
+                    raise RuntimeError(
+                        f"J-Quants request failed: HTTP {error.code} for {path}: {body[:300]}") from error
+                except (urllib.error.URLError, TimeoutError) as error:
+                    stats.total_network_seconds += time.monotonic() - network_start
+                    stats.errors += 1
+                    raise RuntimeError(f"J-Quants request failed: {error} for {path}") from error
+            row_count = len(page_data.get("data", [])) if isinstance(page_data, dict) else 0
             stats.record_fetch(path, row_count)
-            if use_cache:
-                _write_cache_atomic(cache_file, {"url": url, "fetched_at": time.time(), "data": data})
-            return data
-        except urllib.error.HTTPError as error:
-            stats.total_network_seconds += time.monotonic() - network_start
-            if error.code == 429 and attempt < max_retries:
-                stats.retries_429 += 1
-                retry_after = error.headers.get("Retry-After") if error.headers else None
-                wait_seconds = float(retry_after) if retry_after else (2 ** attempt) * 5.0
-                time.sleep(wait_seconds)
-                stats.total_wait_seconds += wait_seconds
-                attempt += 1
-                continue
-            stats.errors += 1
-            if error.code == 429:
-                raise JQuantsRateLimitExceeded(
-                    f"J-Quants rate limit (429) persisted after {max_retries} retries for {path}"
-                ) from error
-            body = error.read().decode("utf-8", errors="replace") if hasattr(error, "read") else ""
-            raise RuntimeError(f"J-Quants request failed: HTTP {error.code} for {path}: {body[:300]}") from error
-        except (urllib.error.URLError, TimeoutError) as error:
-            stats.total_network_seconds += time.monotonic() - network_start
-            stats.errors += 1
-            raise RuntimeError(f"J-Quants request failed: {error} for {path}") from error
+            if merged is None:
+                merged = page_data
+            elif isinstance(page_data, dict) and isinstance(page_data.get("data"), list):
+                merged.setdefault("data", [])
+                merged["data"].extend(page_data["data"])
+            next_key = page_data.get("pagination_key") if isinstance(page_data, dict) else None
+            if not next_key:
+                break
+            page_params = dict(params) if params else {}
+            page_params["pagination_key"] = next_key
+        if isinstance(merged, dict):
+            merged.pop("pagination_key", None)
+        return merged
+
+    data = _fetch_all_pages()
+    if use_cache:
+        filtered = {k: v for k, v in (params or {}).items() if v is not None}
+        query = ("?" + urllib.parse.urlencode(filtered)) if filtered else ""
+        _write_cache_atomic(cache_file, {"url": BASE_URL + path + query, "fetched_at": time.time(), "data": data})
+    return data
 
 
 def get_subscription_date_range() -> tuple[str, str] | None:

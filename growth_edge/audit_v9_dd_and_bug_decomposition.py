@@ -150,7 +150,9 @@ def main() -> None:
 
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
     master_dates, daily_dates = jb.load_progress_dates()
-    bars_by_code = jbm.filter_common_stock_only(jb.build_bars_by_code(daily_dates))
+    market_cap_from_valuation = jb.build_market_cap_by_code_from_valuation(daily_dates)
+    bars_by_code = jbm.filter_common_stock_only(jb.build_bars_by_code(
+        daily_dates, market_cap_by_code_from_valuation=market_cap_from_valuation))
     membership = jb.build_growth_membership_by_snapshot(master_dates)
     base_risk_cfg = rm.RiskConfig.from_config(cfg)
     exec_cfg = em.ExecutionConfig()

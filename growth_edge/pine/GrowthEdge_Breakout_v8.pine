@@ -4,20 +4,34 @@
 // astra系の過去実装で「通常アラートは作成時のコード・入力値を保持するため、
 // ファイル編集だけでは既存アラートは変わらない」ことが確認されている。
 // 銘柄を入れ替える場合はアラートを作り直すこと。
+//
+// Ver.9.0追加監査指示書「Pine ScriptとPythonの不一致修正」対応(2026-12-08)。
+// Ver.8.9で発見した2件の不一致(AUDIT_INPUT_MANIFEST.md 7章)を修正した:
+//   1. 相対出来高が当日の出来高を基準平均に含んでいた(ta.sma(volume,25)は当日を
+//      含む25本平均)。Python側(technicals.relative_volume)は当日を含まない
+//      直近25営業日平均を使う。ta.sma(volume,25)[1](=前日時点のSMA=直近25営業日
+//      分、当日を含まない)に修正した。
+//   2. 保ち合い(コンソリデーション)フィルタがPine側に存在しなかった(Python側
+//      breakout.detect_breakout_signalsのconsolidation_max_range_pct=35%)。
+//      直近60営業日(当日を含まない)の値幅÷前日終値を追加した。
 //@version=6
 indicator("GrowthEdge Breakout v8", overlay = true)
 
 relVolMin = input.float(2.0, "相対出来高の最低倍率")
+relVolLookback = input.int(25, "相対出来高の平均期間(当日を含まない)")
 maShort    = input.int(20, "短期MA")
 maMid      = input.int(100, "中期MA")
 maLong     = input.int(200, "長期MA")
 wickRatioMax = input.float(0.4, "上ヒゲ許容比率(これ以上は除外)")
+consolLookback = input.int(60, "保ち合い判定期間(当日を含まない)")
+consolMaxRangePct = input.float(35.0, "保ち合いの最大値幅%(これを超えると除外)")
 
 ma20  = ta.sma(close, maShort)
 ma100 = ta.sma(close, maMid)
 ma200 = ta.sma(close, maLong)
 
-relVol = volume / ta.sma(volume, 25)
+// 当日を含まない直近relVolLookback営業日平均出来高(Python技術的関数との整合)。
+relVol = volume / ta.sma(volume, relVolLookback)[1]
 high52w = ta.highest(high, 252)[1]
 isBreakout = close >= high52w * 0.999
 trendAligned = ma20 > ma100 and ma100 > ma200
@@ -26,7 +40,17 @@ fullRange = high - low
 upperWick = high - math.max(open, close)
 hasUpperWickRejection = fullRange > 0 and (upperWick / fullRange) >= wickRatioMax
 
+// 当日を含まない直近consolLookback営業日の値幅÷前日終値(Python側のconsolidation_
+// rangeと同じ定義: window=当日を除く直近N日、分母は当日を除くwindow最終日=前日の終値)。
+consolHigh = ta.highest(high, consolLookback)[1]
+consolLow = ta.lowest(low, consolLookback)[1]
+consolRangePct = close[1] != 0 ? (consolHigh - consolLow) / close[1] * 100 : na
+// Python側はデータ不足(直近consolLookback日分が無い)場合、フィルタ自体を適用しない
+// (除外しない)。Pineでも同じ挙動にするため、na(データ不足)の場合はtrueとする。
+isConsolidatedEnough = na(consolRangePct) or consolRangePct <= consolMaxRangePct
+
 signal = isBreakout and trendAligned and (relVol >= relVolMin) and not hasUpperWickRejection
+         and isConsolidatedEnough
 
 plotshape(signal, title = "Breakout", style = shape.triangleup, location = location.belowbar,
           color = color.new(color.lime, 0), size = size.small)
