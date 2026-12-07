@@ -52,8 +52,14 @@ ALL_LEGACY_FALSE = dict(
 
 
 def _git_sha() -> str:
-    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
-                           text=True, check=True).stdout.strip()
+    """監査台帳の正確性のため、作業ツリーがコミット済み状態と一致しない場合は
+    "-dirty"を付与する(指示書「同一run_idの台帳からJSON・報告書を生成する」の
+    前提として、記録したgit_shaが実際に実行したコードを正しく表すことを保証する)。"""
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                          text=True, check=True).stdout.strip()
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout.strip()
+    return sha + ("-dirty" if status else "")
 
 
 def _merge(base: dict, **overrides) -> dict:

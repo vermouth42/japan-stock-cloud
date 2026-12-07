@@ -36,8 +36,11 @@ OUT_DIR = ROOT / "v9_audit_data"
 
 
 def _git_sha() -> str:
-    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
-                           text=True, check=True).stdout.strip()
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                          text=True, check=True).stdout.strip()
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout.strip()
+    return sha + ("-dirty" if status else "")
 
 
 def _bootstrap_ci(values: list[float], stat_fn, *, n_resamples: int = 2000, seed: int = 7) -> dict:
