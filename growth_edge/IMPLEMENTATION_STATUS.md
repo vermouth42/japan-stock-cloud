@@ -1,4 +1,4 @@
-# IMPLEMENTATION_STATUS.md — 実装状況(2026-12-07、Ver.8.8)
+# IMPLEMENTATION_STATUS.md — 実装状況(2026-12-07、Ver.8.9)
 
 凡例: ✅実データで動作 / 🟡実装済みだがデータ未接続または標本不足 / ⬜未実装
 
@@ -31,6 +31,25 @@
 | report.py | ✅ | 変更なし。再実行で結果不変を確認 |
 | tests/ | ✅ | 171件、全て合格(python -m unittest discover -s tests) |
 | DATA_COMPLETION_REPORT.md / DATA_QUALITY_REPORT.md / BACKTEST_V88_REPORT.md / STRATEGY_A_REPORT.md / STRATEGY_B_REPORT.md / STRATEGY_C_REPORT.md / STRATEGY_COMPARISON_REPORT.md / PAID_DATA_EVALUATION.md | ✅ **New/更新 (Ver.8.8)** | 指示書9章の成果物 |
+| audit_export_b3.py | ✅ **New (Ver.8.9)** | 既存ロジック(breakout.py/backtest.py/jquants_backtest_build.py)を無変更で呼び出し、`audit_data/`(Git管理対象外)に監査用データを出力する。51取引・PF1.7592732550521997の完全一致を確認(ドリフト無し) |
+| AUDIT_INPUT_MANIFEST.md / STRATEGY_C_DATA_SOURCE_REPORT.md / DATA_EXTENSION_PLAN.md | ✅ **New (Ver.8.9)** | 指示書1〜10章の成果物。戦略A・Bのロジック変更は無し |
+
+## Ver.8.9で実施した主な変更
+
+- Ver.8.8（f4d927e）を独立監査の基準として固定し、戦略A・Bのパラメータ・ロジックは
+  一切変更していない。
+- B3の取引明細・シグナル履歴・資産推移・停止ログを`audit_data/`(ローカル専用、
+  `.gitignore`で除外)に出力し、Ver.8.8の結果との完全一致(ドリフト無し)を確認した。
+- 週次masterの進捗ログに重複行があること(データ自体は一致、結果への影響無し)を
+  発見し、報告した(修正はログ運用上の改善であり戦略ロジックではないため、
+  本ラウンドでは未対応)。
+- Pine Script(`GrowthEdge_Breakout_v8.pine`)とPython版B3の間に2件の不一致
+  (相対出来高の当日含有、コンソリデーションフィルタの欠落)を発見したが、
+  指示書の制約に従い**修正せず報告のみ**とした。
+- 戦略Cのデータ源として、経産省・中小機構のRSS/Atomフィード、J-Quants自身の
+  TDnetアドオン(`/v2/td/files`・`/v2/td/bulk`)を新たに特定した。
+- JPX公式の新規上場・上場廃止・市場変更履歴ページのURLを特定したが、自動フェッチが
+  403で拒否されるため本文は未確認(本人による直接確認を推奨)。
 
 ## Ver.8.8で実施した主な変更
 

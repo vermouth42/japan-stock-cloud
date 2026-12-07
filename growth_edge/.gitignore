@@ -3,6 +3,10 @@ cache/
 __pycache__/
 *.pyc
 
+# Ver.8.9: 独立監査用のローカル専用データ(個別取引明細・シグナル履歴等)。
+# 公開リポジトリには集計結果(各*_REPORT.md等)のみを置き、明細はここに置く。
+audit_data/
+
 # APIキー・認証情報(EDINET_API_KEY, JQUANTS_API_KEY等)はここに置く。GitHubには公開しない。
 .env
 .env.local
