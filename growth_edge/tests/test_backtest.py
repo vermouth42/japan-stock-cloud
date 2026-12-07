@@ -777,5 +777,47 @@ class PreopenOrderExecutionAuditTests(unittest.TestCase):
         self.assertGreater(legacy_entries_c[0]["shares"], 1000)
 
 
+class SignalPriorityOrderingTests(unittest.TestCase):
+    """Ver.9.0追加監査指示書「発注前に確定した...発注順序」の回帰テスト。"""
+
+    def test_same_day_candidates_are_ranked_by_code_ascending_regardless_of_input_order(self):
+        # 反例: 入力シグナルの順序(C,A,B)に関わらず、発注順位は銘柄コード昇順
+        # (A,B,C)になるはず(中立的で発注前に確定可能なタイブレーク)。
+        cfg = make_risk_cfg(max_concurrent_positions=10, max_total_planned_risk_pct=100.0,
+                            margin_multiple=100.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        bars = {code: [bar("2024-01-01", code, 500, 500, 500, 500),
+                        bar("2024-01-02", code, 500, 505, 495, 500)] for code in ("A", "B", "C")}
+        sig_c = FakeSignal(date="2024-01-01", code="C", entry_price=500, stop_price=480)
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=500, stop_price=480)
+        sig_b = FakeSignal(date="2024-01-01", code="B", entry_price=500, stop_price=480)
+        audit_log: list[dict] = []
+        bt.run_backtest([sig_c, sig_a, sig_b], bars, risk_cfg=cfg, exec_cfg=exec_cfg, audit_log=audit_log)
+
+        entries = [r for r in audit_log if r["event"] == "entry_filled"]
+        entries.sort(key=lambda r: r["rank_in_day"])
+        self.assertEqual([e["code"] for e in entries], ["A", "B", "C"])
+        self.assertEqual([e["rank_in_day"] for e in entries], [1, 2, 3])
+
+    def test_capacity_rejected_candidates_logged_match_ranked_order_not_input_order(self):
+        # 反例: 満席で打ち切られた後にログされる「残り候補」が、入力順ではなく
+        # ランク付け後の順序(銘柄コード昇順)と一致するはず。不一致ならば
+        # 誤った候補が「満席により拒否」と記録されてしまう。
+        cfg = make_risk_cfg(max_concurrent_positions=1)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        bars = {code: [bar("2024-01-01", code, 500, 500, 500, 500),
+                        bar("2024-01-02", code, 500, 505, 495, 500)] for code in ("C", "B", "A")}
+        sig_c = FakeSignal(date="2024-01-01", code="C", entry_price=500, stop_price=480)
+        sig_b = FakeSignal(date="2024-01-01", code="B", entry_price=500, stop_price=480)
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=500, stop_price=480)
+        audit_log: list[dict] = []
+        bt.run_backtest([sig_c, sig_b, sig_a], bars, risk_cfg=cfg, exec_cfg=exec_cfg, audit_log=audit_log)
+
+        rejected = [r for r in audit_log if r["event"] == "signal_rejected"
+                    and r["unfilled_reason"] == "max_concurrent_positions_reached"]
+        rejected_codes = sorted(r["code"] for r in rejected)
+        self.assertEqual(rejected_codes, ["B", "C"], "Aが約定し、B・Cが満席で拒否されるはず")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -365,18 +365,22 @@ def run_backtest(
             open_notional = sum(t.entry_price * t.shares for t in open_positions)
             open_codes = {t.code for t in open_positions}
             total_planned_risk = sum(t.planned_risk_jpy for t in open_positions)
-            # 指示書4章「発注前に確定した優先順位」: 既存ロジックはsignals_by_date[date]
-            # の格納順(=呼び出し元がbars_by_code等を列挙した順)をそのまま使っており、
-            # スコア等による明示的な優先順位付けは行っていない(本行はそれを変更せず、
-            # そのままの順序を監査ログに残すのみ)。
-            for rank, sig in enumerate(signals_by_date.get(prior_date, []), start=1):
+            # Ver.9.0追加監査指示書「発注前に確定した...発注順序」対応。従来は
+            # signals_by_date[date]の格納順(=呼び出し元がbars_by_code等を列挙した順、
+            # キャッシュの読み込み順序に依存する再現可能だが無意味な順序)をそのまま
+            # 使っていた。銘柄コード昇順という中立的な(成績を良くする方向を選んでいない)
+            # タイブレークを明示的に採用し、発注前に確定可能な基準であることを保証する。
+            # シグナルの強さ等による優先順位付けの業務要件は指示書で specifiedされていない
+            # ため、ここでは中立な既定のみを置く(NEXT_ACTIONS.md参照)。
+            ranked_signals_today = sorted(signals_by_date.get(prior_date, []), key=lambda s: s.code)
+            for rank, sig in enumerate(ranked_signals_today, start=1):
                 if len(open_positions) >= risk_cfg.max_concurrent_positions:
                     # 指示書2章「全候補...棄却理由」: breakで評価を打ち切っても、
                     # 当日の残り候補を「未評価」のまま台帳から欠落させない
                     # (満席に達した事実は以降の全候補に等しく適用されるため、
                     # 判定ロジック自体は変えずログだけ残す)。
                     for later_rank, later_sig in enumerate(
-                            signals_by_date.get(prior_date, [])[rank - 1:], start=rank):
+                            ranked_signals_today[rank - 1:], start=rank):
                         _log("signal_rejected", date=date, code=later_sig.code, decision_time=prior_date,
                              order_time=None, fill_time=None, order_type=None, rank_in_day=later_rank,
                              shares=None, buying_power_jpy=equity_for_sizing,
