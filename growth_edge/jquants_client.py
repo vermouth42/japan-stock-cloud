@@ -178,6 +178,17 @@ class RateLimiter:
 _rate_limiter = RateLimiter(max_calls_per_minute=5)
 
 
+class CacheOnlyMiss(RuntimeError):
+    """CACHE_ONLY_MODE中にキャッシュが存在しない(または破損している)ために
+    ネットワーク取得が必要になった場合に送出する。Ver.9.0監査指示書1章
+    「キャッシュ未存在時は終了しネット取得にフォールバックしない」への対応。
+    デフォルトはFalse(既存の全呼び出し元の挙動は変更しない)。
+    """
+
+
+CACHE_ONLY_MODE = False
+
+
 def _cache_path(path: str, params: dict | None) -> Path:
     # Ver.8.7訂正: None値を含めたままキーを計算すると、{"date": d}と
     # {"date": d, "code": None}という「実質的に同じ呼び出し」が異なるキャッシュ
@@ -276,9 +287,17 @@ def _get(
         if cached is not None:
             ttl = _cache_ttl_seconds(params)
             age = time.time() - cached["fetched_at"]
-            if ttl is None or age <= ttl:
+            if ttl is None or age <= ttl or CACHE_ONLY_MODE:
+                # CACHE_ONLY_MODE中はTTL失効済みでも、存在するキャッシュを
+                # そのまま使う(再現性優先。ネットワークには一切接続しない)。
                 stats.cache_hits += 1
                 return cached["data"]
+
+    if CACHE_ONLY_MODE:
+        raise CacheOnlyMiss(
+            f"CACHE_ONLY_MODE: no usable cache for {path} params={params} "
+            f"(expected {cache_file}). ネット取得にフォールバックしない(Ver.9.0指示書1章)。"
+        )
 
     key = _api_key()
     query = ""

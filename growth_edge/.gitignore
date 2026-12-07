@@ -7,6 +7,9 @@ __pycache__/
 # 公開リポジトリには集計結果(各*_REPORT.md等)のみを置き、明細はここに置く。
 audit_data/
 
+# Ver.9.0: 監査台帳(b3_orders.csv等、1取引単位の明細)。同じ理由でローカル専用。
+v9_audit_data/
+
 # APIキー・認証情報(EDINET_API_KEY, JQUANTS_API_KEY等)はここに置く。GitHubには公開しない。
 .env
 .env.local

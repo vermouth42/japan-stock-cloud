@@ -60,8 +60,14 @@ def run_backtest(
     reward_multiple: float | None = None,
     trailing_atr_multiple: float | None = None,
     close_open_positions_at_end: bool = True,
+    audit_log: list[dict] | None = None,
+    run_id: str = "default",
 ) -> BacktestResult:
-    """trailing_atr_multipleを指定すると、ストップをエントリー時ATR×倍数で追随させる
+    """audit_logにリストを渡すと、各意思決定・発注・約定・未約定の記録を追記する
+    (Ver.9.0監査指示書2章)。判定ロジック自体は一切変更しない、純粋な観測用の
+    副作用(追記のみ)。audit_log=None(既定)なら既存呼び出し元の挙動は変わらない。
+
+    trailing_atr_multipleを指定すると、ストップをエントリー時ATR×倍数で追随させる
     (安値側にのみ引き上げる。指示書6章の「損切り幅の事後拡大禁止」を守り、縮める方向のみ)。
 
     Ver.8.4で日次の処理順序を指示書通りの6段階に厳密化した(実装監査で発見した
@@ -98,6 +104,10 @@ def run_backtest(
     halted_for_today = False  # 前日の大引け時点(⑤)で判定し、当日の新規発注(③)に適用する
 
     last_known_close: dict[str, float] = {}  # 欠損日の評価額を直近有効価格で維持する(指示書対応)
+
+    def _log(event: str, *, date: str, code: str | None = None, **fields) -> None:
+        if audit_log is not None:
+            audit_log.append({"run_id": run_id, "date": date, "code": code, "event": event, **fields})
 
     def _calendar_days_held(entry_date: str, exit_date: str) -> int:
         # 信用金利は営業日数ではなく実際の経過日数(土日祝日を含む)で計算する(指示書対応)。
@@ -174,7 +184,15 @@ def run_backtest(
                 equity += pnl
                 realized_today += pnl
                 realized_this_week += pnl
+                _log("exit_filled_gap", date=date, code=trade.code, decision_time="prior_session_close",
+                     order_time=f"{date}_open", fill_time=f"{date}_open", order_type=f"gap_{exit_reason}",
+                     shares=trade.shares, exit_price=trade.exit_price, pnl_jpy=pnl, unfilled_reason=None)
             else:
+                if gapped_through_stop and unfillable_sell:
+                    _log("exit_unfilled_limit_lock", date=date, code=trade.code,
+                         decision_time="prior_session_close", order_time=f"{date}_open", fill_time=None,
+                         order_type="gap_stop", shares=trade.shares, exit_price=None, pnl_jpy=None,
+                         unfilled_reason="limit_down_lock_cannot_sell")
                 still_open.append(trade)
         open_positions = still_open
 
@@ -205,28 +223,66 @@ def run_backtest(
             open_notional = sum(t.entry_price * t.shares for t in open_positions)
             open_codes = {t.code for t in open_positions}
             total_planned_risk = sum(t.planned_risk_jpy for t in open_positions)
-            for sig in signals_by_date.get(prior_date, []):
+            # 指示書4章「発注前に確定した優先順位」: 既存ロジックはsignals_by_date[date]
+            # の格納順(=呼び出し元がbars_by_code等を列挙した順)をそのまま使っており、
+            # スコア等による明示的な優先順位付けは行っていない(本行はそれを変更せず、
+            # そのままの順序を監査ログに残すのみ)。
+            for rank, sig in enumerate(signals_by_date.get(prior_date, []), start=1):
                 if len(open_positions) >= risk_cfg.max_concurrent_positions:
+                    # 指示書2章「全候補...棄却理由」: breakで評価を打ち切っても、
+                    # 当日の残り候補を「未評価」のまま台帳から欠落させない
+                    # (満席に達した事実は以降の全候補に等しく適用されるため、
+                    # 判定ロジック自体は変えずログだけ残す)。
+                    for later_rank, later_sig in enumerate(
+                            signals_by_date.get(prior_date, [])[rank - 1:], start=rank):
+                        _log("signal_rejected", date=date, code=later_sig.code, decision_time=prior_date,
+                             order_time=None, fill_time=None, order_type=None, rank_in_day=later_rank,
+                             shares=None, buying_power_jpy=equity_for_sizing,
+                             unfilled_reason="max_concurrent_positions_reached")
                     break
                 if sig.code in open_codes:
+                    _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
+                         order_time=None, fill_time=None, order_type=None, rank_in_day=rank,
+                         shares=None, buying_power_jpy=equity_for_sizing,
+                         unfilled_reason="duplicate_code_already_open")
                     continue  # 同一銘柄の重複建玉を防止
                 bar_today = bar_lookup.get(sig.code, {}).get(date)
                 if bar_today is None:
+                    _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
+                         order_time=None, fill_time=None, order_type=None, rank_in_day=rank,
+                         shares=None, buying_power_jpy=equity_for_sizing,
+                         unfilled_reason="no_bar_for_entry_date")
                     continue
 
                 prior_bar_for_sig = bar_lookup.get(sig.code, {}).get(prior_date)
                 if prior_bar_for_sig is not None and em.is_locked_at_limit(
                         bar_today, float(prior_bar_for_sig["close"]), direction="up"):
+                    _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
+                         order_time=f"{date}_open", fill_time=None, order_type="market_buy", rank_in_day=rank,
+                         shares=None, buying_power_jpy=equity_for_sizing,
+                         unfilled_reason="locked_up_cannot_buy")
                     continue  # ストップ高に張り付いて買えない場合は新規約定させない(指示書対応)
 
                 entry_price = em.apply_slippage(float(bar_today["open"]), exec_cfg, "buy")
                 plan = rm.size_position(equity_for_sizing, entry_price, sig.stop_price, risk_cfg, reward_multiple)
                 if plan.shares <= 0:
+                    _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
+                         order_time=f"{date}_open", fill_time=None, order_type="market_buy", rank_in_day=rank,
+                         shares=0, buying_power_jpy=equity_for_sizing,
+                         unfilled_reason="position_size_rounds_to_zero_lots")
                     continue
                 if (total_planned_risk + plan.planned_risk_jpy) > equity_for_sizing * risk_cfg.max_total_planned_risk_pct / 100:
+                    _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
+                         order_time=f"{date}_open", fill_time=None, order_type="market_buy", rank_in_day=rank,
+                         shares=plan.shares, buying_power_jpy=equity_for_sizing,
+                         unfilled_reason="total_planned_risk_exceeded")
                     continue  # 合計予定リスク4%超過を防止
                 new_notional = entry_price * plan.shares
                 if (open_notional + new_notional) > equity_for_sizing * risk_cfg.margin_multiple:
+                    _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
+                         order_time=f"{date}_open", fill_time=None, order_type="market_buy", rank_in_day=rank,
+                         shares=plan.shares, buying_power_jpy=equity_for_sizing,
+                         unfilled_reason="margin_capacity_exceeded")
                     continue  # 信用余力超過を防止(約定不能として見送る)
                 open_notional += new_notional
                 total_planned_risk += plan.planned_risk_jpy
@@ -239,6 +295,11 @@ def run_backtest(
                     atr_at_entry=getattr(sig, "atr_at_entry", None),
                 )
                 open_positions.append(new_trade)
+                _log("entry_filled", date=date, code=sig.code, decision_time=prior_date,
+                     order_time=f"{date}_open", fill_time=f"{date}_open", order_type="market_buy",
+                     rank_in_day=rank, shares=plan.shares, buying_power_jpy=equity_for_sizing,
+                     entry_price=entry_price, planned_risk_jpy=plan.planned_risk_jpy,
+                     unfilled_reason=None)
 
         # --- ④ 当日の値動きに基づく損切り・利確(②の生存者+③の新規建玉の両方) ---
         still_open = []
@@ -254,6 +315,9 @@ def run_backtest(
                              and em.is_suspected_limit_lock(bar, float(prior_bar["close"])))
             if limit_locked:
                 # ストップ安で約定不能と推定される日は手仕舞いせず持ち越す(指示書「約定不能」対応)。
+                _log("exit_unfilled_limit_lock", date=date, code=trade.code, decision_time=date,
+                     order_time=date, fill_time=None, order_type="stop_or_target", shares=trade.shares,
+                     exit_price=None, pnl_jpy=None, unfilled_reason="limit_down_lock_cannot_sell")
                 still_open.append(trade)
                 continue
 
@@ -267,6 +331,9 @@ def run_backtest(
                 equity += pnl
                 realized_today += pnl
                 realized_this_week += pnl
+                _log("exit_filled_intraday", date=date, code=trade.code, decision_time=date,
+                     order_time=date, fill_time=date, order_type=exit_reason, shares=trade.shares,
+                     exit_price=trade.exit_price, pnl_jpy=pnl, unfilled_reason=None)
             else:
                 still_open.append(trade)
         open_positions = still_open
@@ -275,6 +342,7 @@ def run_backtest(
         # 欠損日(その銘柄のバーが無い日)は直近有効価格を維持する(指示書対応。
         # 価格が無い=損益ゼロと誤って評価しない)。
         mtm_equity = equity
+        unrealized_total = 0.0
         for t in open_positions:
             bar_now = bar_lookup.get(t.code, {}).get(date)
             if bar_now is not None:
@@ -284,7 +352,13 @@ def run_backtest(
                 continue
             unrealized_price_pnl = (valuation_price - t.entry_price) * t.shares
             entry_commission = em.commission(t.entry_price * t.shares, exec_cfg)
+            unrealized_total += unrealized_price_pnl - entry_commission
             mtm_equity += unrealized_price_pnl - entry_commission
+            _log("open_position_snapshot", date=date, code=t.code, entry_date=t.entry_date,
+                 entry_price=t.entry_price, shares=t.shares, stop_price=t.stop_price,
+                 target_price=t.target_price, valuation_price=valuation_price,
+                 unrealized_pnl_jpy=unrealized_price_pnl - entry_commission,
+                 holding_sessions=t.holding_sessions)
 
         peak_equity = max(peak_equity, mtm_equity)
 
@@ -299,9 +373,17 @@ def run_backtest(
             halts.append({"date": date, "reasons": halt.reasons})
         halted_for_today = halt.halted  # 翌営業日(③)に適用する
 
+        drawdown_pct = ((peak_equity - mtm_equity) / peak_equity * 100) if peak_equity > 0 else 0.0
+        _log("daily_equity", date=date, code=None, realized_equity_jpy=equity,
+             unrealized_pnl_jpy=unrealized_total, mark_to_market_equity_jpy=mtm_equity,
+             open_positions=len(open_positions), peak_equity_jpy=peak_equity,
+             drawdown_pct=drawdown_pct, halted=halt.halted,
+             halt_reasons="; ".join(halt.reasons) if halt.reasons else None)
+
         equity_curve.append({
             "date": date, "equity_jpy": equity, "mark_to_market_equity_jpy": mtm_equity,
-            "open_positions": len(open_positions),
+            "open_positions": len(open_positions), "peak_equity_jpy": peak_equity,
+            "drawdown_pct": drawdown_pct,
         })
 
     # --- ウィンドウ末尾の未決済建玉を消失させない(指示書「境界処理」対応) ---
@@ -331,6 +413,10 @@ def run_backtest(
 
             pnl = _close_trade(trade, last_date, valuation_price, exit_reason)
             equity += pnl
+            _log("exit_" + exit_reason, date=last_date, code=trade.code, decision_time=last_date,
+                 order_time=last_date, fill_time=None if unfillable else last_date,
+                 order_type=exit_reason, shares=trade.shares, exit_price=trade.exit_price,
+                 pnl_jpy=pnl, unfilled_reason="window_end_no_further_bars" if unfillable else None)
             if equity_curve:
                 equity_curve[-1]["equity_jpy"] = equity
                 equity_curve[-1]["mark_to_market_equity_jpy"] = equity
