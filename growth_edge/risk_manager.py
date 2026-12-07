@@ -123,40 +123,44 @@ class PortfolioState:
 class TradingHaltCheck:
     halted: bool
     reasons: list[str] = field(default_factory=list)
-    # Ver.9.0監査指示書P1「資金管理上の本当の停止」と「単に同時保有上限に達している
-    # (想定通りの通常運用)」を区別する。新規発注を即時に止める判定(halted)には
-    # どちらも使うが、「停止中」を翌日以降にまたがって引き継ぐ判定には risk_halted
-    # (資金管理上のリスク停止)のみを使う。満席は当日の建玉数を見れば毎日わかる
-    # ことであり、翌日に持ち越す必要がない(持ち越すと、今日の寄付きのギャップ決済で
-    # 枠が空いたのに前日が満席だったという理由だけで新規発注がブロックされてしまう)。
-    risk_halted: bool = False
-    capacity_halted: bool = False
+    # Ver.9.0追加監査指示書2章「リスク停止と保有数制限の分離」対応。発注を止める
+    # 理由を3つの独立した状態として区別する(新規発注を即時に止める判定halted自体は
+    # 3つのいずれかでTrueになる、既存呼び出し元の挙動は不変):
+    #   risk_halt: 日次/週次損失・最大DD(資金管理上の「本当の」リスク停止)。
+    #       realized_pnl_today/this_weekは日次・週次で自然にリセットされるため
+    #       日次/週次損失は本質的に時限的。一方DDはピークからの戻し幅という
+    #       「状態」に基づくため、新規発注を止めている間はequity自体が動かず、
+    #       放置すると永久停止になる(backtest.py側で別途クールダウンの時間経過に
+    #       よって解除する。drawdown_halt_activeで個別に取り出す)。
+    #   capacity_full: 単に同時保有上限に達している(想定通りの通常運用)。当日の
+    #       建玉数を見れば毎日わかることであり、翌日に持ち越す必要がない(持ち越すと、
+    #       今日の寄付きのギャップ決済で枠が空いたのに前日が満席だったという理由だけで
+    #       新規発注がブロックされてしまう)。
+    #   insufficient_funds: 合計予定リスク(risk_cfg.max_total_planned_risk_pct)超過。
+    #       これもcapacity_fullと同様、当日の建玉の予定リスク合計を見れば毎日わかる
+    #       ことであり、翌日に持ち越す必要がない。
+    # 翌日以降に持ち越す判定(backtest.pyのhalted_for_today)には、risk_haltのうち
+    # 時限的な部分(daily/weekly loss)とDDクールダウンの組み合わせのみを使う。
+    risk_halt: bool = False
+    capacity_full: bool = False
+    insufficient_funds: bool = False
     drawdown_halt_active: bool = False
-    # Ver.9.0監査指示書P1対応。risk_halted(DDを含む)とは別に、DD以外の資金管理上の
-    # 停止理由(日次/週次損失、合計予定リスク超過)だけを取り出したもの。これらは
-    # 日次・週次でrealized_pnl_today/this_weekが自然にリセットされるため、停止の持続は
-    # 本質的に時限的(翌日・翌週には自然に解消する)。一方drawdown_halt_activeは
-    # ピークからの戻し幅という「状態」に基づくため、新規発注を止めている間は
-    # equity自体が動かず、放置すると永久停止になる(backtest.py側で別途クールダウンの
-    # 時間経過によって解除する。このため最終的なhalted_for_todayの持ち越しには
-    # risk_halted全体ではなくother_risk_halted+クールダウンの組み合わせを使う)。
-    other_risk_halted: bool = False
+    daily_or_weekly_loss_halt: bool = False
 
 
 def check_trading_halt(state: PortfolioState, risk: RiskConfig) -> TradingHaltCheck:
     reasons = []
-    risk_halted = False
-    other_risk_halted = False
+    daily_or_weekly_loss_halt = False
     drawdown_halt_active = False
     if state.peak_equity_jpy > 0:
         daily_loss_pct = -state.realized_pnl_today_jpy / state.peak_equity_jpy * 100
         if daily_loss_pct >= risk.daily_loss_stop_pct:
             reasons.append(f"daily loss {daily_loss_pct:.2f}% >= stop {risk.daily_loss_stop_pct}%")
-            risk_halted = other_risk_halted = True
+            daily_or_weekly_loss_halt = True
         weekly_loss_pct = -state.realized_pnl_this_week_jpy / state.peak_equity_jpy * 100
         if weekly_loss_pct >= risk.weekly_loss_stop_pct:
             reasons.append(f"weekly loss {weekly_loss_pct:.2f}% >= stop {risk.weekly_loss_stop_pct}%")
-            risk_halted = other_risk_halted = True
+            daily_or_weekly_loss_halt = True
         drawdown_pct = (state.peak_equity_jpy - state.equity_jpy) / state.peak_equity_jpy * 100
         # ここでの判定はあくまで「今日時点のスナップショットでDDがしきい値を超えているか」
         # のみ(過去の状態を見ない、純粋な関数)。実際に何営業日停止するか(クールダウン)の
@@ -165,20 +169,22 @@ def check_trading_halt(state: PortfolioState, risk: RiskConfig) -> TradingHaltCh
         drawdown_halt_active = drawdown_pct >= risk.max_drawdown_stop_pct
         if drawdown_halt_active:
             reasons.append(f"drawdown {drawdown_pct:.2f}% >= stop {risk.max_drawdown_stop_pct}%")
-            risk_halted = True
-    capacity_halted = state.open_positions >= risk.max_concurrent_positions
-    if capacity_halted:
+    risk_halt = daily_or_weekly_loss_halt or drawdown_halt_active
+    capacity_full = state.open_positions >= risk.max_concurrent_positions
+    if capacity_full:
         reasons.append(f"open positions {state.open_positions} >= max {risk.max_concurrent_positions}")
+    insufficient_funds = False
     if state.equity_jpy > 0:
         planned_risk_pct = state.open_planned_risk_jpy / state.equity_jpy * 100
         if planned_risk_pct >= risk.max_total_planned_risk_pct:
             reasons.append(
                 f"total planned risk {planned_risk_pct:.2f}% >= max {risk.max_total_planned_risk_pct}%"
             )
-            risk_halted = other_risk_halted = True
-    return TradingHaltCheck(halted=len(reasons) > 0, reasons=reasons, risk_halted=risk_halted,
-                             capacity_halted=capacity_halted, drawdown_halt_active=drawdown_halt_active,
-                             other_risk_halted=other_risk_halted)
+            insufficient_funds = True
+    return TradingHaltCheck(halted=len(reasons) > 0, reasons=reasons, risk_halt=risk_halt,
+                             capacity_full=capacity_full, insufficient_funds=insufficient_funds,
+                             drawdown_halt_active=drawdown_halt_active,
+                             daily_or_weekly_loss_halt=daily_or_weekly_loss_halt)
 
 
 def reject_averaging_down(risk: RiskConfig, is_adding_to_losing_position: bool) -> bool:

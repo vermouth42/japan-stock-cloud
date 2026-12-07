@@ -17,6 +17,25 @@ from datetime import date as date_cls
 import execution_model as em
 import risk_manager as rm
 
+# Ver.9.0追加監査指示書2章「リスク停止と保有数制限の分離」対応。発注・決済が
+# 行われなかった理由を6分類のいずれかに正規化する(RISK_HALT/CAPACITY_FULL/
+# INSUFFICIENT_FUNDS/DATA_INVALID/EXECUTION_BLOCKED/SIGNAL_REJECTED)。
+# RISK_HALTのみ、その日全体の新規発注ループ自体をスキップする(halted_for_today/
+# halted_after_gap)。他の5分類はいずれも個別候補ごとの判定であり、当日の残り候補や
+# 翌日には影響しない。
+REASON_CATEGORY: dict[str, str] = {
+    "max_concurrent_positions_reached": "CAPACITY_FULL",
+    "duplicate_code_already_open": "SIGNAL_REJECTED",
+    "no_bar_for_entry_date": "DATA_INVALID",
+    "no_prior_close_for_sizing": "DATA_INVALID",
+    "locked_up_cannot_buy": "EXECUTION_BLOCKED",
+    "limit_down_lock_cannot_sell": "EXECUTION_BLOCKED",
+    "position_size_rounds_to_zero_lots": "INSUFFICIENT_FUNDS",
+    "total_planned_risk_exceeded": "INSUFFICIENT_FUNDS",
+    "margin_capacity_exceeded": "INSUFFICIENT_FUNDS",
+    "window_end_not_realized_mark_to_market_only": "EXECUTION_BLOCKED",
+}
+
 
 @dataclass
 class Trade:
@@ -67,10 +86,26 @@ def run_backtest(
     close_open_positions_at_end: bool = True,
     audit_log: list[dict] | None = None,
     run_id: str = "default",
+    legacy_lookahead_sizing: bool = False,
+    legacy_window_end_settles_pnl: bool = False,
+    legacy_capacity_risk_conflation: bool = False,
 ) -> BacktestResult:
     """audit_logにリストを渡すと、各意思決定・発注・約定・未約定の記録を追記する
     (Ver.9.0監査指示書2章)。判定ロジック自体は一切変更しない、純粋な観測用の
     副作用(追記のみ)。audit_log=None(既定)なら既存呼び出し元の挙動は変わらない。
+
+    legacy_*引数(いずれも既定False=現在の修正済み挙動)はVer.9.0追加監査指示書
+    「満席とDD停止の分離だけを適用した中間結果」の単独影響測定のために用意した。
+    3つ全てをTrueにすると、本ラウンドのP0/P1修正を一切適用していない旧実装と
+    完全に一致する(STRATEGY_BEFORE_AFTER_COMPARISON.md参照)。将来の本番運用コードで
+    Trueを指定することは想定していない(測定目的専用)。
+      legacy_lookahead_sizing: 新規発注の数量決定に、まだ観測できないはずの当日の
+        実際の始値を使う(修正前の先読みバグを再現する)。
+      legacy_window_end_settles_pnl: 期末未決済建玉を強制的に売却したことにし、
+        確定損益・PF・勝率・実現RRに混入させる(修正前の挙動を再現する)。
+      legacy_capacity_risk_conflation: 「満席」を本当のリスク停止と同一フラグで
+        扱い、DD停止の解除条件(クールダウン)自体を無効化する(修正前の挙動を
+        再現する。一度最大DDを超えると以後ずっと新規発注が止まる)。
 
     trailing_atr_multipleを指定すると、ストップをエントリー時ATR×倍数で追随させる
     (安値側にのみ引き上げる。指示書6章の「損切り幅の事後拡大禁止」を守り、縮める方向のみ)。
@@ -115,7 +150,10 @@ def run_backtest(
 
     def _log(event: str, *, date: str, code: str | None = None, **fields) -> None:
         if audit_log is not None:
-            audit_log.append({"run_id": run_id, "date": date, "code": code, "event": event, **fields})
+            reason = fields.get("unfilled_reason")
+            category = REASON_CATEGORY.get(reason) if reason else None
+            audit_log.append({"run_id": run_id, "date": date, "code": code, "event": event,
+                               "category": category, **fields})
 
     def _calendar_days_held(entry_date: str, exit_date: str) -> int:
         # 信用金利は営業日数ではなく実際の経過日数(土日祝日を含む)で計算する(指示書対応)。
@@ -221,18 +259,29 @@ def run_backtest(
         # (指示書「寄付きで日次、週次損失制限に達した場合は新規発注を停止する」対応。
         # halted_for_todayは前日大引け時点の判定であり、当日②のギャップ決済で生じた
         # 新たな損失は反映していないため、ここで改めて判定する。
-        # 指示書P1対応: ここでは資金管理上の本当のリスク停止(risk_halted)のみを見る。
-        # 単に同時保有上限に達している(capacity_halted)だけなら、当日②のギャップ決済で
-        # 枠が空いた可能性があるため、新規発注の判断自体は③側の個別候補ループに委ねる
-        # (そちらでも都度len(open_positions)を見て満席なら拒否するので、安全性は変わらない)。
+        # 指示書P1/追加指示書2章対応: ここでは資金管理上の本当のリスク停止
+        # (daily_or_weekly_loss_halt、時限的)+DDクールダウンのみを見る。単に同時保有
+        # 上限に達している(capacity_full)・合計予定リスク超過(insufficient_funds)
+        # だけなら、当日②のギャップ決済で枠や余力が空いた可能性があるため、新規発注の
+        # 判断自体は③側の個別候補ループに委ねる(そちらでも都度len(open_positions)・
+        # total_planned_riskを見て拒否するので、安全性は変わらない)。
         intraday_state = rm.PortfolioState(
             equity_jpy=equity, peak_equity_jpy=peak_equity,
             realized_pnl_today_jpy=realized_today, realized_pnl_this_week_jpy=realized_this_week,
             open_positions=len(open_positions),
             open_planned_risk_jpy=sum(t.planned_risk_jpy for t in open_positions),
         )
-        halted_after_gap = (rm.check_trading_halt(intraday_state, risk_cfg).other_risk_halted
-                             or dd_cooldown_remaining > 0)
+        intraday_halt = rm.check_trading_halt(intraday_state, risk_cfg)
+        if legacy_capacity_risk_conflation:
+            halted_after_gap = intraday_halt.halted  # 旧実装: 満席も区別せず持ち越す
+        else:
+            halted_after_gap = intraday_halt.daily_or_weekly_loss_halt or dd_cooldown_remaining > 0
+
+        day_entries_skipped = (halted_for_today or halted_after_gap) and prior_date is not None
+        if day_entries_skipped:
+            _log("day_entries_skipped", date=date, code=None, category="RISK_HALT",
+                 halted_for_today=halted_for_today, halted_after_gap=halted_after_gap,
+                 reasons="; ".join(intraday_halt.reasons) if intraday_halt.reasons else None)
 
         # --- ③ 寄付き時点で利用可能な資金・信用余力による新規発注(②までのequityのみ使う) ---
         if not halted_for_today and not halted_after_gap and prior_date is not None:
@@ -289,7 +338,8 @@ def run_backtest(
                          unfilled_reason="locked_up_cannot_buy")
                     continue  # ストップ高に張り付いて買えない場合は新規約定させない(指示書対応)
 
-                if prior_bar_for_sig is None:
+                actual_entry_price = em.apply_slippage(float(bar_today["open"]), exec_cfg, "buy")
+                if prior_bar_for_sig is None and not legacy_lookahead_sizing:
                     _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
                          order_time=None, fill_time=None, order_type=None, rank_in_day=rank,
                          shares=None, buying_power_jpy=equity_for_sizing,
@@ -302,8 +352,11 @@ def run_backtest(
                 # 実際の約定価格(actual_entry_price、当日始値+スリッページ)は数量決定には
                 # 使わず、約定後の損益計算にのみ使う(数量=plan.shares、目標値も
                 # planning_price基準のまま固定。ストップ価格のみ元々シグナルの絶対値)。
-                planning_price = float(prior_bar_for_sig["close"])
-                plan = rm.size_position(equity_for_sizing, planning_price, sig.stop_price, risk_cfg, reward_multiple)
+                # legacy_lookahead_sizing=True(単独影響測定専用)の場合のみ、修正前の
+                # 先読みバグ(当日の実際の始値を数量決定に使う)を再現する。
+                planning_price = float(prior_bar_for_sig["close"]) if prior_bar_for_sig is not None else None
+                sizing_price = actual_entry_price if legacy_lookahead_sizing else planning_price
+                plan = rm.size_position(equity_for_sizing, sizing_price, sig.stop_price, risk_cfg, reward_multiple)
                 if plan.shares <= 0:
                     _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
                          order_time=f"{date}_open", fill_time=None, order_type="market_buy", rank_in_day=rank,
@@ -316,7 +369,6 @@ def run_backtest(
                          shares=plan.shares, buying_power_jpy=equity_for_sizing,
                          unfilled_reason="total_planned_risk_exceeded")
                     continue  # 合計予定リスク4%超過を防止
-                actual_entry_price = em.apply_slippage(float(bar_today["open"]), exec_cfg, "buy")
                 new_notional = actual_entry_price * plan.shares
                 if (open_notional + new_notional) > equity_for_sizing * risk_cfg.margin_multiple:
                     _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
@@ -410,31 +462,42 @@ def run_backtest(
             open_planned_risk_jpy=sum(t.planned_risk_jpy for t in open_positions),
         )
         halt = rm.check_trading_halt(state, risk_cfg)
-        # 指示書P1「最大DD停止の解除条件を明確化する」対応: クールダウンを開始するのは
-        # 「新たに」しきい値を超えた日(前日は超えていなかった)に限定する。新規発注を
-        # 止めている間はequity自体が動かないため、「まだ超えたままか」を毎日見て
-        # クールダウンを再始動すると、一度も解除されない(指示書が懸念した「解消不能な
-        # 停止」)。前日比で新規にブレイクした場合のみ、risk_cfg.drawdown_stop_cooldown_
-        # sessions営業日のクールダウンを(再)設定する。
-        new_dd_breach = halt.drawdown_halt_active and not dd_breached_yesterday
-        if new_dd_breach:
-            dd_cooldown_remaining = risk_cfg.drawdown_stop_cooldown_sessions
-        dd_breached_yesterday = halt.drawdown_halt_active
-        in_dd_cooldown = dd_cooldown_remaining > 0
-        if halt.halted or in_dd_cooldown:
-            halts.append({"date": date, "reasons": halt.reasons, "other_risk_halted": halt.other_risk_halted,
-                          "capacity_halted": halt.capacity_halted,
-                          "drawdown_cooldown_sessions_remaining": dd_cooldown_remaining})
-        if dd_cooldown_remaining > 0:
-            dd_cooldown_remaining -= 1
-        # 指示書P1対応: 翌営業日(③)に引き継ぐのは資金管理上の本当のリスク停止のうち、
-        # 自然に時限で解消する日次/週次損失・合計予定リスク(other_risk_halted)と、
-        # 時間ベースのクールダウン(in_dd_cooldown)のみ。単なる満席(capacity_halted)は
-        # 翌日の③側ループが都度自分で判定するので持ち越す必要が無い(持ち越すと、翌日の
-        # 寄付きギャップ決済で枠が空いてもブロックされ続けるという不要な取引数の抑制になる)。
-        # drawdown_halt_active自体はクールダウン終了後も(equity不変なら)真のままうる得るため、
-        # 直接は使わない(クールダウンという時限機構を経由してのみ反映する)。
-        halted_for_today = halt.other_risk_halted or in_dd_cooldown
+        if legacy_capacity_risk_conflation:
+            # 旧実装: 満席も本当のリスク停止も区別せず、解除条件(クールダウン)も存在しない。
+            in_dd_cooldown = False
+            if halt.halted:
+                halts.append({"date": date, "reasons": halt.reasons})
+            halted_for_today = halt.halted
+        else:
+            # 指示書P1「最大DD停止の解除条件を明確化する」対応: クールダウンを開始するのは
+            # 「新たに」しきい値を超えた日(前日は超えていなかった)に限定する。新規発注を
+            # 止めている間はequity自体が動かないため、「まだ超えたままか」を毎日見て
+            # クールダウンを再始動すると、一度も解除されない(指示書が懸念した「解消不能な
+            # 停止」)。前日比で新規にブレイクした場合のみ、risk_cfg.drawdown_stop_cooldown_
+            # sessions営業日のクールダウンを(再)設定する。
+            new_dd_breach = halt.drawdown_halt_active and not dd_breached_yesterday
+            if new_dd_breach:
+                dd_cooldown_remaining = risk_cfg.drawdown_stop_cooldown_sessions
+            dd_breached_yesterday = halt.drawdown_halt_active
+            in_dd_cooldown = dd_cooldown_remaining > 0
+            if halt.halted or in_dd_cooldown:
+                halts.append({"date": date, "reasons": halt.reasons,
+                              "daily_or_weekly_loss_halt": halt.daily_or_weekly_loss_halt,
+                              "capacity_full": halt.capacity_full,
+                              "insufficient_funds": halt.insufficient_funds,
+                              "drawdown_cooldown_sessions_remaining": dd_cooldown_remaining})
+            if dd_cooldown_remaining > 0:
+                dd_cooldown_remaining -= 1
+            # Ver.9.0追加監査指示書2章対応: 翌営業日(③)に引き継ぐのは資金管理上の
+            # 本当のリスク停止のうち、自然に時限で解消する日次/週次損失
+            # (daily_or_weekly_loss_halt)と、時間ベースのクールダウン(in_dd_cooldown)
+            # のみ。単なる満席(capacity_full)・合計予定リスク超過(insufficient_funds)は
+            # いずれも翌日の③側ループが都度自分で判定するので持ち越す必要が無い
+            # (持ち越すと、翌日の寄付きギャップ決済で枠や余力が空いてもブロックされ続ける
+            # という不要な取引数の抑制になる)。drawdown_halt_active自体はクールダウン
+            # 終了後も(equity不変なら)真のままうる得るため、直接は使わない
+            # (クールダウンという時限機構を経由してのみ反映する)。
+            halted_for_today = halt.daily_or_weekly_loss_halt or in_dd_cooldown
 
         drawdown_pct = ((peak_equity - mtm_equity) / peak_equity * 100) if peak_equity > 0 else 0.0
         _log("daily_equity", date=date, code=None, realized_equity_jpy=equity,
@@ -478,11 +541,25 @@ def run_backtest(
                           and em.is_suspected_limit_lock(bar_last, prior_close_for_last))
             exit_reason = "window_end_unfillable_estimate" if unfillable else "window_end_mark_to_market"
 
-            pnl = _mark_unsettled(trade, last_date, valuation_price, exit_reason)
-            _log("exit_" + exit_reason, date=last_date, code=trade.code, decision_time=last_date,
-                 order_time=last_date, fill_time=None, order_type=exit_reason, shares=trade.shares,
-                 exit_price=trade.exit_price, pnl_jpy=pnl,
-                 unfilled_reason="window_end_not_realized_mark_to_market_only")
+            if legacy_window_end_settles_pnl:
+                # 旧実装: 期末未決済建玉を強制的に「売却した」ことにし、確定損益・PF・
+                # 勝率・実現RRに混入させる(単独影響測定専用、本番運用では使わない)。
+                pnl = _close_trade(trade, last_date, valuation_price, exit_reason)
+                equity += pnl
+                if equity_curve:
+                    equity_curve[-1]["equity_jpy"] = equity
+                    equity_curve[-1]["mark_to_market_equity_jpy"] = equity
+                    equity_curve[-1]["open_positions"] = 0
+                _log("exit_" + exit_reason, date=last_date, code=trade.code, decision_time=last_date,
+                     order_time=last_date, fill_time=None if unfillable else last_date,
+                     order_type=exit_reason, shares=trade.shares, exit_price=trade.exit_price,
+                     pnl_jpy=pnl, unfilled_reason="window_end_no_further_bars" if unfillable else None)
+            else:
+                pnl = _mark_unsettled(trade, last_date, valuation_price, exit_reason)
+                _log("exit_" + exit_reason, date=last_date, code=trade.code, decision_time=last_date,
+                     order_time=last_date, fill_time=None, order_type=exit_reason, shares=trade.shares,
+                     exit_price=trade.exit_price, pnl_jpy=pnl,
+                     unfilled_reason="window_end_not_realized_mark_to_market_only")
 
     return BacktestResult(trades=closed_trades, unsettled_trades=unsettled_trades,
                            equity_curve=equity_curve, halts=halts)

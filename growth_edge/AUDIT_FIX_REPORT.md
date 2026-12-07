@@ -7,9 +7,12 @@ P0(致命的不具合)の一部を実施した結果の報告。専用の検証�
 (隔離作業ツリー`../growth-edge-v8-audit-fix/`)で作業した。`growth-edge-v8`・
 `main`・Ver.7.5・監査基準コミットf4d927eには一切変更を加えていない。
 
-**本ラウンドはP0の一部とP1の一部のみ完了した。P1の残り(3〜13項目の大半)・
-P2は未着手。** 完了条件(指示書8章)の全達成はまだ先であり、本報告書は
-中間報告として、達成済み/未達成を明確に分けて記載する。
+**本ラウンドはP0(先読み排除・期末未決済建玉の除外)の全項目と、P1のうち
+「最大DD停止と満席の混同是正・解除条件の明確化」(追加指示書2〜4章)を完了した。
+P1の残り(株式分割、valuation MktCap移行、Pine/Python不一致等)・P2は未着手。**
+完了条件(指示書8章)の全達成はまだ先であり、本報告書は中間報告として、
+達成済み/未達成を明確に分けて記載する。満席/DD分離の詳細・8変種への単独影響
+測定はRISK_STATE_AUDIT_REPORT.md・STRATEGY_BEFORE_AFTER_COMPARISON.md参照。
 
 ## 1〜2章: 厳格な再現(完了)
 
@@ -85,10 +88,10 @@ D48修正前の数値を残していた(文書間の不整合。同じVer.8.8内
 (`tests/test_backtest.py::test_window_end_unsettled_position_excluded_from_realized_metrics`、
 既存の`test_open_position_at_window_end_is_closed_not_dropped`等も新挙動に更新した)
 
-## P1修正(一部完了): 最大DD停止と「満席」の混同是正・解除条件の明確化
+## P1修正(完了): 最大DD停止と「満席」の混同是正・解除条件の明確化
 
 **不具合1(混同)**: `risk_manager.check_trading_halt()`が、単に同時保有上限
-(2銘柄)に達している通常運用の状態(`capacity_halted`)と、日次/週次損失・
+(2銘柄)に達している通常運用の状態(`capacity_full`)と、日次/週次損失・
 最大DD・合計予定リスク超過という本当のリスク停止を同じ`halted`フラグで
 扱っていた。B3の`audit_data/b3_halts.json`(Ver.8.9出力)30件全てが前者のみで、
 後者は1件も無かったことから発見。前日が満席だっただけで、当日の寄付きギャップ
@@ -100,13 +103,18 @@ D48修正前の数値を残していた(文書間の不整合。同じVer.8.8内
 P0修正の検証中に発覚した(修正前の数値確認で取引数が51→7に激減し、原因調査で
 発見)。
 
-**修正**: `TradingHaltCheck`に`risk_halted`/`other_risk_halted`/`capacity_halted`/
-`drawdown_halt_active`を追加し、翌営業日に持ち越す停止判定から`capacity_halted`
-単独の寄与を除外した。最大DD停止の解除は、equity回復ベースのヒステリシスでは
-解決しないため(上記理由)、**時間ベースのクールダウン(暫定20営業日、
-`risk_cfg.drawdown_stop_cooldown_sessions`、DECISION_LOG.md D63)**を採用した。
-新たにしきい値を超えた日からのみクールダウンを開始し(前日既に超えていた場合は
-再始動しない)、クールダウン終了後は通常の判定に戻る。
+**修正**: 独立監査からの追加指示(2026-12-07)に基づき、停止理由を6分類
+(RISK_HALT/CAPACITY_FULL/INSUFFICIENT_FUNDS/DATA_INVALID/EXECUTION_BLOCKED/
+SIGNAL_REJECTED)に正規化した。`TradingHaltCheck`に`risk_halt`/`capacity_full`/
+`insufficient_funds`/`daily_or_weekly_loss_halt`/`drawdown_halt_active`を追加し、
+翌営業日に持ち越す停止判定から`capacity_full`・`insufficient_funds`単独の寄与を
+除外した(どちらも当日の建玉状況から毎日再計算できるため)。最大DD停止の解除は、
+equity回復ベースのヒステリシスでは解決しないため(上記理由)、**時間ベースの
+クールダウン(暫定20営業日、`risk_cfg.drawdown_stop_cooldown_sessions`、
+DECISION_LOG.md D63)**を採用した。新たにしきい値を超えた日からのみクールダウンを
+開始し(前日既に超えていた場合は再始動しない)、クールダウン終了後は通常の判定に
+戻る。詳細・8変種への単独影響測定はRISK_STATE_AUDIT_REPORT.md・
+STRATEGY_BEFORE_AFTER_COMPARISON.md参照。
 
 (`tests/test_backtest.py::test_drawdown_halt_releases_after_cooldown_not_permanently_stuck`、
 `test_check_trading_halt_distinguishes_capacity_from_risk_halt`)
@@ -137,6 +145,12 @@ P0修正の検証中に発覚した(修正前の数値確認で取引数が51→
 「P0/P1修正適用後の暫定再計算値」であり、指示書7章の統計再検証(信頼区間・
 クラスタブートストラップ・複数のクールダウン値での感応度分析)が完了するまでは
 最終的な採否判断の根拠としない。**
+
+**B1/B2/B4/B4c/B6/B7/B8を含む全8変種での比較、および「満席/DD分離のみ」を
+適用した中間状態での測定(どのバグがどの変種にどの程度影響していたかの分離)は
+STRATEGY_BEFORE_AFTER_COMPARISON.md・RISK_STATE_AUDIT_REPORT.mdにまとめた。**
+全変種が採用基準4項目のうち少なくとも2項目(多くは3〜4項目)を満たさず、
+全て不採用という結果になった。
 
 ## 未修正・未着手(次ラウンドへの引き継ぎ、指示書8章「未解決事項の明示」対応)
 

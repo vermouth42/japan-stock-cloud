@@ -68,17 +68,24 @@ def eligible_signals_for(signals: list, membership, candidate_bars: dict[str, li
     return out
 
 
-def run_variant(name: str, params: dict, candidate_bars: dict, membership, risk_cfg, exec_cfg) -> dict:
+def run_variant(name: str, params: dict, candidate_bars: dict, membership, risk_cfg, exec_cfg,
+                 *, quiet: bool = False, backtest_kwargs: dict | None = None) -> dict:
+    """backtest_kwargsはVer.9.0追加監査指示書4章「単独修正による影響測定」用に、
+    bt.run_backtest()にそのまま転送する追加引数(legacy_*フラグ・audit_log等)。
+    既定None(既存呼び出し元の挙動は不変)。"""
     signals = []
     for code, bars in candidate_bars.items():
         signals.extend(bo.detect_breakout_signals(bars, **params))
     eligible = eligible_signals_for(signals, membership, candidate_bars)
-    result = bt.run_backtest(eligible, candidate_bars, risk_cfg=risk_cfg, exec_cfg=exec_cfg)
+    result = bt.run_backtest(eligible, candidate_bars, risk_cfg=risk_cfg, exec_cfg=exec_cfg,
+                              **(backtest_kwargs or {}))
     metrics = bt.compute_metrics(result.trades, result.equity_curve,
                                   initial_capital_jpy=risk_cfg.initial_capital_jpy)
-    print(name, "raw_signals:", len(signals), "eligible:", len(eligible),
-          "trades:", metrics["trade_count"], "PF:", metrics["profit_factor"], flush=True)
-    return {"raw_signals": len(signals), "eligible_signals": len(eligible), "metrics": metrics}
+    if not quiet:
+        print(name, "raw_signals:", len(signals), "eligible:", len(eligible),
+              "trades:", metrics["trade_count"], "PF:", metrics["profit_factor"], flush=True)
+    return {"raw_signals": len(signals), "eligible_signals": len(eligible), "metrics": metrics,
+            "halts": result.halts, "unsettled_trade_count": len(result.unsettled_trades)}
 
 
 def main() -> dict:

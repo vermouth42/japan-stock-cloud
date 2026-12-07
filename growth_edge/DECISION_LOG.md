@@ -1,5 +1,37 @@
 # DECISION_LOG.md — 判断・根拠の記録
 
+## 2026-12-07(Ver.9.0追加修正、独立監査の追加指示への対応・検証ブランチaudit-fix-v9)
+
+### D66. 合計予定リスク超過(INSUFFICIENT_FUNDS)もCAPACITY_FULLと同様、翌日に持ち越さないよう訂正した
+D62で導入した`other_risk_halted`は、日次/週次損失・最大DDに加えて「合計予定
+リスク(4%)超過」も含んでいたが、独立監査の追加指示書が明示する6分類
+(RISK_HALT/CAPACITY_FULL/INSUFFICIENT_FUNDS/DATA_INVALID/EXECUTION_BLOCKED/
+SIGNAL_REJECTED)では合計予定リスク超過はINSUFFICIENT_FUNDSであり、満席
+(CAPACITY_FULL)と同じく当日の建玉状況から毎日再計算できるため、翌日に持ち越す
+べきではない。回帰テスト作成中(「前日満席、翌日寄付き決済成立」反例)に、
+2銘柄で合計予定リスクがちょうど4%に達するケースで新規発注がブロックされ続ける
+という、この分類ミスによる新たな取引数抑制を自分で発見した。
+`risk_manager.TradingHaltCheck`のフィールド名を指示書の正式な6分類名に合わせて
+`risk_halt`/`capacity_full`/`insufficient_funds`/`daily_or_weekly_loss_halt`に
+整理し、`insufficient_funds`も`capacity_full`と同様に翌日へ持ち越さないよう
+backtest.pyを修正した。
+
+### D65. 「満席とDD停止の分離」単独の影響を8変種で測定し、旧報告の停止理由を再集計した
+独立監査の追加指示に基づき、backtest.pyに`legacy_lookahead_sizing`/
+`legacy_window_end_settles_pnl`/`legacy_capacity_risk_conflation`の3つの計測専用
+フラグ(既定False、既存呼び出し元の挙動は不変)を追加し、同一コードベース上で
+「旧実装」「満席/DD分離のみ適用した中間状態」「全修正後」の3状態を再構成した
+(3つ全てTrueでB3がcommitted JSON・取引数51・PF1.7592732550521997と完全一致
+することで再構成の正確性を検証済み)。B1/B2/B3/B4/B4c/B6/B7/B8の8変種で比較した
+結果、**B1・B2・B6・B7(特にB6・B7はPF0.114という極端な旧報告値)の悪い成績は、
+大部分が「満席とDD停止の混同」および「DD停止に解除条件が無く一度の発動で
+永久停止していたこと」による見かけ上のものだった**(中間状態でPF1.1〜1.4程度に
+回復)。一方B3・B4・B4cはこのバグの影響が軽微だった(B3はわずかに改善、
+B4・B4cは無変化)。詳細はRISK_STATE_AUDIT_REPORT.md・
+STRATEGY_BEFORE_AFTER_COMPARISON.md参照。この中間結果自体は未修正の実行バイアス
+(寄付き先読み・期末建玉の確定損益混入)を含むため、指示書の明示的な制約により
+戦略採用判断には使用していない。
+
 ## 2026-12-07(Ver.9.0、独立監査P0/P1対応・検証ブランチaudit-fix-v9)
 
 ### D63. 最大DD停止の解除条件を「時間ベースのクールダウン」として暫定実装した

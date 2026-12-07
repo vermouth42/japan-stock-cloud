@@ -435,9 +435,159 @@ class AuditFixV90RegressionTests(unittest.TestCase):
         state = rm.PortfolioState(equity_jpy=1_000_000, peak_equity_jpy=1_000_000, open_positions=2)
         result = rm.check_trading_halt(state, cfg)
         self.assertTrue(result.halted)
-        self.assertTrue(result.capacity_halted)
-        self.assertFalse(result.other_risk_halted)
+        self.assertTrue(result.capacity_full)
+        self.assertFalse(result.daily_or_weekly_loss_halt)
         self.assertFalse(result.drawdown_halt_active)
+
+
+class RiskStateSeparationRegressionTests(unittest.TestCase):
+    """GROWTH EDGE Ver.9.0追加監査指示書2〜3章の回帰テスト。
+    「満席(CAPACITY_FULL)」と「本当のリスク停止(RISK_HALT)」を独立した状態として
+    管理し、保有数上限への到達をDD停止と同じフラグで翌日に持ち越さないことを検証する。
+    """
+
+    def test_capacity_full_yesterday_no_settlement_today_stays_blocked(self):
+        # (1) 前日満席、翌日決済なし: 何も変わらなければ満席のままブロックされる
+        # (当然の挙動だが、③側ループが都度len(open_positions)を見て正しく拒否することを確認する)。
+        cfg = make_risk_cfg(max_concurrent_positions=2)
+        bars_a = [bar(d, "A", 1000, 1010, 990, 1000) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        bars_b = [bar(d, "B", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        bars_c = [bar(d, "C", 300, 305, 295, 300) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        sig_b = FakeSignal(date="2024-01-01", code="B", entry_price=500, stop_price=480)
+        sig_c = FakeSignal(date="2024-01-02", code="C", entry_price=300, stop_price=280)
+        result = bt.run_backtest([sig_a, sig_b, sig_c], {"A": bars_a, "B": bars_b, "C": bars_c},
+                                  risk_cfg=cfg, close_open_positions_at_end=False)
+        self.assertFalse(any(t.code == "C" for t in result.trades + result.unsettled_trades))
+
+    def test_capacity_freed_by_successful_gap_settlement_allows_same_day_entry(self):
+        # (2) 前日満席、翌日寄付き決済成立: 反例。旧実装(legacy_capacity_risk_conflation=
+        # True)では前日満席だった事実を翌日に持ち越すため、寄付きで枠が空いても
+        # 同日の新規発注はブロックされたままになる。修正後は枠が空いた分だけ新規発注できる。
+        cfg = make_risk_cfg(max_concurrent_positions=2)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        bars_a = [
+            bar("2024-01-01", "A", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "A", 1000, 1010, 990, 1000),  # エントリー(①で満席化)
+            # ②でストップをわずかに割ってギャップダウン決済、枠が空く(日次/週次/DD停止の
+            # しきい値には達しない小さな損失にとどめ、本当のリスク停止と混同しないようにする)。
+            bar("2024-01-03", "A", 940, 945, 935, 940),
+        ]
+        bars_b = [bar(d, "B", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        bars_c = [bar(d, "C", 300, 305, 295, 300) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        sig_b = FakeSignal(date="2024-01-01", code="B", entry_price=500, stop_price=480)
+        sig_c = FakeSignal(date="2024-01-02", code="C", entry_price=300, stop_price=280)
+        signals = [sig_a, sig_b, sig_c]
+        bars = {"A": bars_a, "B": bars_b, "C": bars_c}
+
+        fixed = bt.run_backtest(signals, bars, risk_cfg=cfg, exec_cfg=exec_cfg)
+        legacy = bt.run_backtest(signals, bars, risk_cfg=cfg, exec_cfg=exec_cfg,
+                                  legacy_capacity_risk_conflation=True)
+
+        self.assertTrue(any(t.code == "C" for t in fixed.trades + fixed.unsettled_trades),
+                         "修正後: 枠が空いた同日中にCへの新規発注が成立するはず")
+        self.assertFalse(any(t.code == "C" for t in legacy.trades + legacy.unsettled_trades),
+                          "旧実装: 前日満席を翌日に持ち越すため、Cは発注されないはず(反例)")
+
+    def test_capacity_stays_full_when_gap_settlement_is_unfillable(self):
+        # (3) 前日満席、翌日寄付き決済不能(ストップ安張り付き): 枠は空かないので、
+        # 新規発注は(本当のリスク停止ではなく)満席のまま③側ループで拒否される。
+        cfg = make_risk_cfg(max_concurrent_positions=2)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        prior_close = 1000.0
+        limit_down = em.limit_down_price(prior_close)
+        bars_a = [
+            bar("2024-01-01", "A", prior_close, prior_close, prior_close, prior_close),
+            bar("2024-01-02", "A", prior_close, prior_close, prior_close, prior_close),  # エントリー
+            bar("2024-01-03", "A", limit_down, limit_down, limit_down, limit_down),  # ②でロック、決済不能
+        ]
+        bars_b = [bar(d, "B", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        bars_c = [bar(d, "C", 300, 305, 295, 300) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=prior_close, stop_price=prior_close - 50)
+        sig_b = FakeSignal(date="2024-01-01", code="B", entry_price=500, stop_price=480)
+        sig_c = FakeSignal(date="2024-01-02", code="C", entry_price=300, stop_price=280)
+        result = bt.run_backtest([sig_a, sig_b, sig_c], {"A": bars_a, "B": bars_b, "C": bars_c},
+                                  risk_cfg=cfg, exec_cfg=exec_cfg, close_open_positions_at_end=False)
+        self.assertFalse(any(t.code == "C" for t in result.trades + result.unsettled_trades),
+                          "Aの決済が不能(ロック)で枠が空かないため、Cは発注されないはず")
+
+    def test_multiple_same_day_signals_are_all_logged_not_silently_dropped(self):
+        # (7) 複数銘柄が同時刻にシグナル発生: 満席到達以降の候補も「未評価」のまま
+        # 台帳から欠落させず、全件signal_rejectedとして記録することを確認する。
+        cfg = make_risk_cfg(max_concurrent_positions=2)
+        bars = {
+            code: [bar("2024-01-01", code, 1000, 1010, 990, 1000),
+                   bar("2024-01-02", code, 1000, 1010, 990, 1000)]
+            for code in ["A", "B", "C", "D"]
+        }
+        signals = [FakeSignal(date="2024-01-01", code=c, entry_price=1000, stop_price=950)
+                   for c in ["A", "B", "C", "D"]]
+        audit_log: list[dict] = []
+        result = bt.run_backtest(signals, bars, risk_cfg=cfg, audit_log=audit_log, run_id="t7")
+        rejected_codes = {r["code"] for r in audit_log
+                           if r["event"] == "signal_rejected"
+                           and r["unfilled_reason"] == "max_concurrent_positions_reached"}
+        self.assertEqual(rejected_codes, {"C", "D"})
+        for r in audit_log:
+            if r["code"] in ("C", "D") and r["event"] == "signal_rejected":
+                self.assertEqual(r["category"], "CAPACITY_FULL")
+
+    def test_missing_bar_on_entry_date_is_categorized_data_invalid(self):
+        # (8) データ欠損時の停止: 発注日のバーが無い銘柄はDATA_INVALIDとして記録され、
+        # 他銘柄の発注には影響しない。
+        cfg = make_risk_cfg(max_concurrent_positions=5)
+        bars_a = [bar("2024-01-01", "A", 1000, 1010, 990, 1000)]  # 2024-01-02のバーが無い
+        bars_b = [bar("2024-01-01", "B", 500, 505, 495, 500),
+                  bar("2024-01-02", "B", 500, 505, 495, 500)]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        sig_b = FakeSignal(date="2024-01-01", code="B", entry_price=500, stop_price=480)
+        audit_log: list[dict] = []
+        result = bt.run_backtest([sig_a, sig_b], {"A": bars_a, "B": bars_b}, risk_cfg=cfg,
+                                  audit_log=audit_log, run_id="t8")
+        data_invalid = [r for r in audit_log if r["event"] == "signal_rejected" and r["code"] == "A"]
+        self.assertEqual(len(data_invalid), 1)
+        self.assertEqual(data_invalid[0]["unfilled_reason"], "no_bar_for_entry_date")
+        self.assertEqual(data_invalid[0]["category"], "DATA_INVALID")
+        self.assertTrue(any(t.code == "B" for t in result.trades + result.unsettled_trades))
+
+    def test_same_open_different_intraday_range_does_not_change_entry_decision(self):
+        # (10) 同一始値で当日の高安終値のみ変更した場合の発注意思・数量不変性: 発注の
+        # 意思決定(数量・エントリー価格)は前日終値と当日始値のみに基づくため、当日の
+        # 高値・安値・終値を変えても数量・エントリー価格は変化しないはず。
+        cfg = make_risk_cfg()
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
+
+        bars_variant_1 = [
+            bar("2024-01-01", "T", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "T", 1020, 1030, 1010, 1020),  # 同一始値1020、通常の値幅
+        ]
+        bars_variant_2 = [
+            bar("2024-01-01", "T", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "T", 1020, 1500, 500, 1300),  # 同一始値1020、高安終値だけ激変
+        ]
+        # 両変種とも寄付き(1020)で約定しているはずで、数量・エントリー価格・目標値は同一
+        # (高値安値終値の違いは、同日④のその後の決済判定だけに影響し、③の発注意思・
+        # 数量には影響しないはず)。
+        audit_log_1: list[dict] = []
+        audit_log_2: list[dict] = []
+        bt.run_backtest([sig], {"T": bars_variant_1}, risk_cfg=cfg, exec_cfg=exec_cfg,
+                         close_open_positions_at_end=False, audit_log=audit_log_1, run_id="v1")
+        bt.run_backtest([sig], {"T": bars_variant_2}, risk_cfg=cfg, exec_cfg=exec_cfg,
+                         close_open_positions_at_end=False, audit_log=audit_log_2, run_id="v2")
+        entry_1 = next(r for r in audit_log_1 if r["event"] == "entry_filled")
+        entry_2 = next(r for r in audit_log_2 if r["event"] == "entry_filled")
+        self.assertEqual(entry_1["shares"], entry_2["shares"])
+        self.assertEqual(entry_1["entry_price"], entry_2["entry_price"])
+        self.assertEqual(entry_1["planning_price"], entry_2["planning_price"])
 
 
 class MetricsTests(unittest.TestCase):
