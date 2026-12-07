@@ -24,6 +24,9 @@ capital:
   max_concurrent_positions: 2
   max_total_planned_risk_pct: 4.0
   max_drawdown_stop_pct: 10.0
+  # Ver.9.0監査指示書P1「最大DD停止の解除条件を明確化する」対応の暫定値。
+  # DECISION_LOG.md参照(独立監査の正式仕様待ち)。
+  drawdown_stop_cooldown_sessions: 20
   allow_margin: true
   forbid_averaging_down: true
   forbid_post_entry_stop_widening: true

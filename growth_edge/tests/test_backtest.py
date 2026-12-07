@@ -191,8 +191,12 @@ class DailySequencingTests(unittest.TestCase):
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
         result = bt.run_backtest([sig], {"T": bars}, risk_cfg=make_risk_cfg())
-        self.assertEqual(len(result.trades), 1)
-        self.assertEqual(result.trades[0].exit_reason, "window_end_mark_to_market")
+        # 指示書P0対応: 期末未決済建玉は時価評価のみ(unsettled_trades)。戦略が実際に
+        # 決済条件(損切り・利確・時間切れ)で決済したわけではないため、PF・勝率・実現RRの
+        # 対象であるtradesには含めない(時価評価そのものはequity_curveに残る)。
+        self.assertEqual(len(result.trades), 0)
+        self.assertEqual(len(result.unsettled_trades), 1)
+        self.assertEqual(result.unsettled_trades[0].exit_reason, "window_end_mark_to_market")
 
     def test_gap_down_through_stop_at_open_resolves_in_step2(self):
         bars = [
@@ -295,8 +299,9 @@ class Ver85ExecutionAuditTests(unittest.TestCase):
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=prior_close, stop_price=prior_close - 10)
         result = bt.run_backtest([sig], {"T": bars}, risk_cfg=make_risk_cfg())  # 既定でwindow末尾決済あり
-        self.assertEqual(len(result.trades), 1)
-        self.assertEqual(result.trades[0].exit_reason, "window_end_unfillable_estimate")
+        self.assertEqual(len(result.trades), 0)
+        self.assertEqual(len(result.unsettled_trades), 1)
+        self.assertEqual(result.unsettled_trades[0].exit_reason, "window_end_unfillable_estimate")
 
     def test_margin_interest_uses_calendar_days_not_trading_sessions(self):
         # 営業日2日(月・火)だが、金曜エントリー→月曜決済なら実際の経過日数は3日。
@@ -334,6 +339,105 @@ class Ver85ExecutionAuditTests(unittest.TestCase):
         sig_b = FakeSignal(date="2024-01-02", code="B", entry_price=1000, stop_price=950)
         result = bt.run_backtest([sig_a, sig_b], {"A": bars_a, "B": bars_b}, risk_cfg=cfg)
         self.assertFalse(any(t.code == "B" for t in result.trades))
+
+
+class AuditFixV90RegressionTests(unittest.TestCase):
+    """Ver.9.0独立監査P0対応の反例付き回帰テスト。
+    (1) 寄付き前発注型の数量決定は前日終値(確定済み情報)を基準にし、未知であるはずの
+        当日の実際の始値を数量決定に使わない(先読み排除)。
+    (2) 期末でまだ戦略の決済条件に達していない建玉は時価評価のみ(unsettled_trades)とし、
+        確定損益・PF・勝率・実現RRの対象であるtradesに混入させない。
+    """
+
+    def test_position_sizing_uses_prior_close_not_actual_open_lookahead_counterexample(self):
+        # 反例: 修正前のロジックは数量決定にbar_today["open"](当日の実際の始値=1050)を
+        # 使っていたため、risk budget 20,000 / (1050-950)=100円 -> 200株になってしまう
+        # (発注を出す時点ではまだ観測できていない価格を使った先読み)。
+        # 修正後は前日終値(=1000、発注前日までに確定済み)を基準に
+        # risk budget 20,000 / (1000-950)=50円 -> 400株となるべき。
+        bars = [
+            bar("2024-01-01", "T", 1000, 1010, 990, 1000),  # シグナル日(終値1000が確定)
+            bar("2024-01-02", "T", 1050, 1060, 1040, 1050),  # 寄付きで1050にギャップアップ
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
+        cfg = make_risk_cfg()  # risk_per_trade_pct=2.0, lot_size=100, target_risk_reward=3.0
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg)
+
+        self.assertEqual(len(result.trades) + len(result.unsettled_trades), 1)
+        trade = (result.trades + result.unsettled_trades)[0]
+        self.assertEqual(trade.shares, 400, "数量は前日終値1000基準であるべき(旧ロジックの反例値は200)")
+        self.assertEqual(trade.entry_price, 1050, "約定価格自体は実際の始値のまま")
+        self.assertEqual(trade.planned_risk_jpy, 400 * 50)
+        self.assertEqual(trade.target_price, 1150, "目標値も前日終値基準(1000+50*3)")
+
+    def test_window_end_unsettled_position_excluded_from_realized_metrics(self):
+        # 反例: 修正前は期末の未決済建玉を強制的に「売却した」ことにしてtradesに
+        # 混入させていたため、戦略が実際には損切りも利確もしていない含み損が
+        # そのままPF・勝率・実現RRを悪化させていた。
+        bars = [
+            bar("2024-01-01", "T", 1000, 1010, 990, 1000),  # シグナル日
+            bar("2024-01-02", "T", 1000, 1010, 960, 970),  # エントリー、ストップ(950)未達のまま含み損で終了
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
+        cfg = make_risk_cfg()
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg)
+
+        metrics = bt.compute_metrics(result.trades, result.equity_curve,
+                                      initial_capital_jpy=cfg.initial_capital_jpy)
+        self.assertEqual(len(result.trades), 0, "未決済建玉は実現統計の対象trainsに入らない")
+        self.assertEqual(metrics["trade_count"], 0)
+        self.assertIsNone(metrics["profit_factor"])
+
+        self.assertEqual(len(result.unsettled_trades), 1)
+        self.assertAlmostEqual(result.unsettled_trades[0].pnl_jpy, (970 - 1000) * 400, places=2)
+
+        # ただし時価評価としては消えない(equity_curveの最終日分に含み損が反映される)。
+        final_mtm = result.equity_curve[-1]["mark_to_market_equity_jpy"]
+        self.assertLess(final_mtm, cfg.initial_capital_jpy)
+        self.assertAlmostEqual(final_mtm, cfg.initial_capital_jpy + (970 - 1000) * 400, places=2)
+
+    def test_drawdown_halt_releases_after_cooldown_not_permanently_stuck(self):
+        # 反例: 解除条件(クールダウン)が無ければ、一度最大DD停止すると新規発注が
+        # 完全に止まり、以後は新しい損益が発生しない(=equityが動かない)ため
+        # 二度と解除されない(指示書P1が懸念した「解消不能な停止」)。
+        # drawdown_stop_cooldown_sessions=3を設定し、ブレイクから4日目以降は
+        # 新規発注が再開されることを確認する。
+        cfg = make_risk_cfg(max_concurrent_positions=1, drawdown_stop_cooldown_sessions=3)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        bars_a = [
+            bar("2024-01-01", "A", 1000, 1000, 1000, 1000),
+            bar("2024-01-02", "A", 1000, 1000, 1000, 1000),  # エントリー
+            bar("2024-01-03", "A", 700, 700, 700, 700),  # ②で大きくギャップダウン、DD12%で停止発動
+        ] + [bar(d, "A", 700, 700, 700, 700) for d in
+             ["2024-01-04", "2024-01-05", "2024-01-06", "2024-01-07", "2024-01-08", "2024-01-09"]]
+        bars_b = [bar(d, "B", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05",
+                   "2024-01-06", "2024-01-07", "2024-01-08", "2024-01-09"]]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        signals_b = [FakeSignal(date=d, code="B", entry_price=500, stop_price=480) for d in
+                     ["2024-01-03", "2024-01-04", "2024-01-05", "2024-01-06", "2024-01-07", "2024-01-08"]]
+        result = bt.run_backtest([sig_a] + signals_b, {"A": bars_a, "B": bars_b},
+                                  risk_cfg=cfg, exec_cfg=exec_cfg)
+
+        b_trades = [t for t in result.trades + result.unsettled_trades if t.code == "B"]
+        self.assertTrue(b_trades, "クールダウン終了後は新規発注が再開されるはず"
+                                   "(解除条件の無い実装なら永久に発生しない)")
+        # ブレイク直後(クールダウン中)の最初の2件は約定しないはず。
+        self.assertNotIn("2024-01-04", [t.entry_date for t in b_trades])
+
+    def test_check_trading_halt_distinguishes_capacity_from_risk_halt(self):
+        # 単に同時保有上限に達しているだけ(通常運用)と、資金管理上の本当のリスク停止
+        # (日次/週次損失・DD・合計予定リスク)を区別できることを確認する
+        # (指示書P1「資金管理上の本当の停止」と「満席」の混同是正)。
+        cfg = make_risk_cfg()
+        state = rm.PortfolioState(equity_jpy=1_000_000, peak_equity_jpy=1_000_000, open_positions=2)
+        result = rm.check_trading_halt(state, cfg)
+        self.assertTrue(result.halted)
+        self.assertTrue(result.capacity_halted)
+        self.assertFalse(result.other_risk_halted)
+        self.assertFalse(result.drawdown_halt_active)
 
 
 class MetricsTests(unittest.TestCase):

@@ -109,6 +109,11 @@ def main() -> None:
                               audit_log=audit_log, run_id=RUN_ID)
     metrics = bt.compute_metrics(result.trades, result.equity_curve,
                                   initial_capital_jpy=risk_cfg.initial_capital_jpy)
+    unsettled_summary = {
+        "count": len(result.unsettled_trades),
+        "total_unrealized_pnl_jpy": sum(t.pnl_jpy or 0.0 for t in result.unsettled_trades),
+        "codes": [t.code for t in result.unsettled_trades],
+    }
 
     # --- jquants_strategy_b_matrix.run_variant()経由でも同一入力で再実行し、
     #     2つのエントリポイントが一致することを確認する(指示書1章)。
@@ -186,6 +191,28 @@ def main() -> None:
         "current_values": {"continuous_run": metrics, "walk_forward_pooled": wf_pooled},
     }
 
+    # --- Ver.9.0 P0修正の前後比較(指示書「B3の修正前後の成績比較」対応) ---
+    # 「修正前」= 本ラウンドでbacktest.pyに加えたP0修正(寄付き発注時の先読み排除、
+    # 期末未決済建玉の実現統計からの除外)を適用する前、つまり現在committedな
+    # jquants_backtest_results.json(audit-fix-v9ブランチの基準元であるcommit 87e496c
+    # 時点の挙動、f4d927e以来ロジック不変)。「修正後」= 本run(このスクリプト)。
+    p0_fix_before_after = None
+    if existing is not None:
+        before = existing["metrics"]
+        p0_fix_before_after = {
+            "before_trade_count": before["trade_count"], "after_trade_count": metrics["trade_count"],
+            "before_profit_factor": before["profit_factor"], "after_profit_factor": metrics["profit_factor"],
+            "before_realized_risk_reward": before["realized_risk_reward"],
+            "after_realized_risk_reward": metrics["realized_risk_reward"],
+            "before_max_drawdown_pct": before["max_drawdown_pct"], "after_max_drawdown_pct": metrics["max_drawdown_pct"],
+            "before_total_return_pct": before["total_return_pct"], "after_total_return_pct": metrics["total_return_pct"],
+            "after_unsettled_trades_excluded_from_above": unsettled_summary,
+            "note": ("before値は修正前のbacktest.py(window末尾の未決済建玉を無条件でtradesに"
+                     "含めていた、数量決定に当日実際の始値を使っていた)による既存committed JSON。"
+                     "after値は本ラウンドのP0修正(前日終値基準の数量決定、期末未決済建玉を"
+                     "unsettled_tradesに分離)を適用した再実行。"),
+        }
+
     # --- manifest.json(指示書1章) ---
     manifest = {
         "run_id": RUN_ID,
@@ -210,7 +237,9 @@ def main() -> None:
             "raw_signals": len(signals),
             "eligible_signals": len(eligible_signals),
             "trade_count": result.trades.__len__(),
+            "unsettled_trade_count": len(result.unsettled_trades),
         },
+        "p0_fix_before_after": p0_fix_before_after,
         "ordering": "signalsはjquants_backtest_build.main()と全く同じ順序(独自の並び替えは"
                      "行っていない): bars_by_codeの辞書反復順(=build_bars_by_code()が"
                      "cache/jquants/の日足レスポンスをdaily_datesの昇順で読み、各日付内では"
@@ -313,9 +342,19 @@ def main() -> None:
         for t in result.trades:
             w.writerow({k: getattr(t, k) for k in trade_fields})
 
+    # b3_unsettled_trades.csv: 指示書P0対応で新設。期末時点でまだ戦略の決済条件に
+    # 達していない建玉(時価評価のみ、PF・勝率・実現RRの対象外)を別ファイルで可視化する。
+    with (OUT_DIR / "b3_unsettled_trades.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=trade_fields)
+        w.writeheader()
+        for t in result.unsettled_trades:
+            w.writerow({k: getattr(t, k) for k in trade_fields})
+
     print("reproduced metrics:", json.dumps(metrics, ensure_ascii=False, default=str))
+    print("unsettled_trades:", json.dumps(unsettled_summary, ensure_ascii=False, default=str))
     print("walk_forward_pooled:", json.dumps(wf_pooled, ensure_ascii=False, default=str))
     print("entrypoint_match:", entrypoint_match)
+    print("p0_fix_before_after:", json.dumps(p0_fix_before_after, ensure_ascii=False, default=str))
     print(f"Wrote manifest.json + 5 ledgers to {OUT_DIR} (local only, not committed).")
 
 
