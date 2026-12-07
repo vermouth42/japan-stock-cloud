@@ -40,12 +40,17 @@ def _git_sha() -> str:
 
 CONFIGS = {
     "old": dict(legacy_lookahead_sizing=True, legacy_window_end_settles_pnl=True,
-                legacy_capacity_risk_conflation=True),
+                legacy_capacity_risk_conflation=True, legacy_same_open_settlement_funds_available=True,
+                legacy_preopen_cost_and_price_cap=True, dd_release_policy="none"),
     "intermediate_capacity_dd_fix_only": dict(legacy_lookahead_sizing=True,
                                                 legacy_window_end_settles_pnl=True,
-                                                legacy_capacity_risk_conflation=False),
+                                                legacy_capacity_risk_conflation=False,
+                                                legacy_same_open_settlement_funds_available=True,
+                                                legacy_preopen_cost_and_price_cap=True,
+                                                dd_release_policy="none"),
     "full": dict(legacy_lookahead_sizing=False, legacy_window_end_settles_pnl=False,
-                 legacy_capacity_risk_conflation=False),
+                 legacy_capacity_risk_conflation=False, legacy_same_open_settlement_funds_available=False,
+                 legacy_preopen_cost_and_price_cap=False, dd_release_policy="none"),
 }
 
 HALT_RECOUNT_VARIANTS = ["B1_20日高値ブレイク", "B2_60日高値ブレイク",
@@ -71,9 +76,8 @@ def _halt_reason_breakdown(halts: list[dict], *, legacy: bool) -> dict:
                 "true_risk_halt_days": true_risk, "drawdown_cooldown_days": None,
                 "note": "旧実装は満席とリスク停止が同一フラグのため、reasons文字列から粗く分類。"}
     capacity_only = sum(1 for h in halts if h.get("capacity_full") and not h.get("daily_or_weekly_loss_halt")
-                         and not (h.get("drawdown_cooldown_sessions_remaining") or 0) > 0
-                         and not h.get("insufficient_funds"))
-    drawdown_cooldown_days = sum(1 for h in halts if (h.get("drawdown_cooldown_sessions_remaining") or 0) > 0)
+                         and not h.get("dd_block_active") and not h.get("insufficient_funds"))
+    drawdown_cooldown_days = sum(1 for h in halts if h.get("dd_block_active"))
     true_risk = sum(1 for h in halts if h.get("daily_or_weekly_loss_halt"))
     return {"total_halt_days": total, "capacity_only_days": capacity_only,
             "true_risk_halt_days": true_risk, "drawdown_cooldown_days": drawdown_cooldown_days}

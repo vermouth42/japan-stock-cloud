@@ -84,8 +84,24 @@ def run_variant(name: str, params: dict, candidate_bars: dict, membership, risk_
     if not quiet:
         print(name, "raw_signals:", len(signals), "eligible:", len(eligible),
               "trades:", metrics["trade_count"], "PF:", metrics["profit_factor"], flush=True)
+    min_equity = (min(p.get("mark_to_market_equity_jpy", p["equity_jpy"]) for p in result.equity_curve)
+                  if result.equity_curve else risk_cfg.initial_capital_jpy)
+    peak_equity = (max(p["peak_equity_jpy"] for p in result.equity_curve)
+                   if result.equity_curve else risk_cfg.initial_capital_jpy)
+    final_equity = (result.equity_curve[-1].get("mark_to_market_equity_jpy", result.equity_curve[-1]["equity_jpy"])
+                    if result.equity_curve else risk_cfg.initial_capital_jpy)
+    damage = max(0.0, risk_cfg.initial_capital_jpy - min_equity)
+    # Ver.9.0追加監査指示書1章「DD停止解除条件の再設計」のDD_POLICY_COMPARISON_REPORT.md用。
+    principal_damage = {
+        "min_equity_jpy": min_equity, "peak_equity_jpy": peak_equity,
+        "principal_damage_jpy": damage, "principal_damage_pct": damage / risk_cfg.initial_capital_jpy * 100,
+        "ended_below_principal": final_equity < risk_cfg.initial_capital_jpy,
+    }
     return {"raw_signals": len(signals), "eligible_signals": len(eligible), "metrics": metrics,
-            "halts": result.halts, "unsettled_trade_count": len(result.unsettled_trades)}
+            "halts": result.halts, "unsettled_trade_count": len(result.unsettled_trades),
+            "dd_halt_trigger_count": result.dd_halt_trigger_count,
+            "dd_halt_resume_count": result.dd_halt_resume_count,
+            "dd_halt_days": result.dd_halt_days, "principal_damage": principal_damage}
 
 
 def main() -> dict:

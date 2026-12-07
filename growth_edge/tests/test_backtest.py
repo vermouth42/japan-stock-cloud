@@ -93,7 +93,7 @@ class DailySequencingTests(unittest.TestCase):
 
     def test_new_entry_sizing_excludes_same_day_later_close_based_exit(self):
         cfg = make_risk_cfg()
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
 
         # 銘柄A: day1に寄付き1000で新規エントリー(別のシグナルで既に保有中と仮定)。
         # day2はギャップなし(寄付き1005)だが、日中高値1200が目標1150に到達し、
@@ -205,7 +205,7 @@ class DailySequencingTests(unittest.TestCase):
             bar("2024-01-03", "T", 900, 905, 895, 900),  # 翌日ギャップダウン(②で即決済)
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         result = bt.run_backtest([sig], {"T": bars}, risk_cfg=make_risk_cfg(), exec_cfg=exec_cfg)
         self.assertEqual(len(result.trades), 1)
         self.assertEqual(result.trades[0].exit_reason, "stop")
@@ -232,7 +232,7 @@ class Ver85ExecutionAuditTests(unittest.TestCase):
             bar("2024-01-04", "T", limit_down, limit_down * 1.01, limit_down * 0.99, limit_down),
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=prior_close, stop_price=prior_close - 10)
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         result = bt.run_backtest([sig], {"T": bars}, risk_cfg=make_risk_cfg(), exec_cfg=exec_cfg,
                                   close_open_positions_at_end=False)
         self.assertEqual(len(result.trades), 1)
@@ -298,7 +298,12 @@ class Ver85ExecutionAuditTests(unittest.TestCase):
             bar("2024-01-03", "T", limit_down, limit_down, limit_down, limit_down),  # ストップ安張り付き
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=prior_close, stop_price=prior_close - 10)
-        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=make_risk_cfg())  # 既定でwindow末尾決済あり
+        # この検証対象はwindow末尾の約定不能マーキングであり、Ver.9.0追加監査指示書3章の
+        # 買付上限価格チェック(ストップ幅10円という極端に狭い例では通常の手数料・金利でも
+        # 容易に見送りになる、別の独立した修正)とは無関係なため、
+        # legacy_preopen_cost_and_price_cap=Trueでその機能を外して検証する。
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=make_risk_cfg(),
+                                  legacy_preopen_cost_and_price_cap=True)  # 既定でwindow末尾決済あり
         self.assertEqual(len(result.trades), 0)
         self.assertEqual(len(result.unsettled_trades), 1)
         self.assertEqual(result.unsettled_trades[0].exit_reason, "window_end_unfillable_estimate")
@@ -361,8 +366,14 @@ class AuditFixV90RegressionTests(unittest.TestCase):
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
         cfg = make_risk_cfg()  # risk_per_trade_pct=2.0, lot_size=100, target_risk_reward=3.0
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
-        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        # ここでの検証対象は先読み排除(数量決定の基準価格)のみであり、Ver.9.0追加監査
+        # 指示書3章の買付上限価格による見送り(別の独立した修正)とは無関係なため、
+        # legacy_preopen_cost_and_price_cap=Trueでその機能を外して検証する
+        # (このテストの5%ギャップアップ自体は買付上限価格チェックでは通常見送り対象になる、
+        # EXECUTION_RISK_VALIDATION_REPORT.md参照)。
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg,
+                                  legacy_preopen_cost_and_price_cap=True)
 
         self.assertEqual(len(result.trades) + len(result.unsettled_trades), 1)
         trade = (result.trades + result.unsettled_trades)[0]
@@ -381,7 +392,7 @@ class AuditFixV90RegressionTests(unittest.TestCase):
         ]
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
         cfg = make_risk_cfg()
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg)
 
         metrics = bt.compute_metrics(result.trades, result.equity_curve,
@@ -398,14 +409,9 @@ class AuditFixV90RegressionTests(unittest.TestCase):
         self.assertLess(final_mtm, cfg.initial_capital_jpy)
         self.assertAlmostEqual(final_mtm, cfg.initial_capital_jpy + (970 - 1000) * 400, places=2)
 
-    def test_drawdown_halt_releases_after_cooldown_not_permanently_stuck(self):
-        # 反例: 解除条件(クールダウン)が無ければ、一度最大DD停止すると新規発注が
-        # 完全に止まり、以後は新しい損益が発生しない(=equityが動かない)ため
-        # 二度と解除されない(指示書P1が懸念した「解消不能な停止」)。
-        # drawdown_stop_cooldown_sessions=3を設定し、ブレイクから4日目以降は
-        # 新規発注が再開されることを確認する。
+    def _dd_halt_release_scenario(self):
         cfg = make_risk_cfg(max_concurrent_positions=1, drawdown_stop_cooldown_sessions=3)
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         bars_a = [
             bar("2024-01-01", "A", 1000, 1000, 1000, 1000),
             bar("2024-01-02", "A", 1000, 1000, 1000, 1000),  # エントリー
@@ -418,14 +424,79 @@ class AuditFixV90RegressionTests(unittest.TestCase):
         sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
         signals_b = [FakeSignal(date=d, code="B", entry_price=500, stop_price=480) for d in
                      ["2024-01-03", "2024-01-04", "2024-01-05", "2024-01-06", "2024-01-07", "2024-01-08"]]
-        result = bt.run_backtest([sig_a] + signals_b, {"A": bars_a, "B": bars_b},
-                                  risk_cfg=cfg, exec_cfg=exec_cfg)
+        return cfg, exec_cfg, [sig_a] + signals_b, {"A": bars_a, "B": bars_b}
+
+    def test_official_default_dd_policy_none_never_releases(self):
+        # Ver.9.0追加監査指示書1章: 正式な比較基準dd_release_policy="none"(既定値、
+        # 明示的に指定しなくても既定で適用される)は、一度最大DD停止すると当該
+        # バックテスト期間内は新規発注を二度と再開しない。
+        cfg, exec_cfg, signals, bars = self._dd_halt_release_scenario()
+        result = bt.run_backtest(signals, bars, risk_cfg=cfg, exec_cfg=exec_cfg)
+        b_trades = [t for t in result.trades + result.unsettled_trades if t.code == "B"]
+        self.assertEqual(b_trades, [], "既定(dd_release_policy='none')では自動解除しないため"
+                                        "DD停止後の新規発注Bは一切約定しないはず")
+        self.assertEqual(result.dd_halt_resume_count, 0)
+        self.assertGreaterEqual(result.dd_halt_trigger_count, 1)
+
+    def test_dd_release_policy_cooldown_releases_after_configured_sessions_research_only(self):
+        # 研究用途専用のdd_release_policy="cooldown"を明示的に指定した場合のみ、
+        # drawdown_stop_cooldown_sessions=3経過後に新規発注が再開される
+        # (指示書1章の5方式比較のうちの1つ、本番運用では使わない)。
+        cfg, exec_cfg, signals, bars = self._dd_halt_release_scenario()
+        result = bt.run_backtest(signals, bars, risk_cfg=cfg, exec_cfg=exec_cfg,
+                                  dd_release_policy="cooldown")
 
         b_trades = [t for t in result.trades + result.unsettled_trades if t.code == "B"]
         self.assertTrue(b_trades, "クールダウン終了後は新規発注が再開されるはず"
                                    "(解除条件の無い実装なら永久に発生しない)")
         # ブレイク直後(クールダウン中)の最初の2件は約定しないはず。
         self.assertNotIn("2024-01-04", [t.entry_date for t in b_trades])
+        self.assertGreaterEqual(result.dd_halt_resume_count, 1)
+
+    def test_dd_release_policy_no_dd_stop_never_halts_for_drawdown_research_only(self):
+        # 研究用途専用のdd_release_policy="no_dd_stop"は最大DD停止そのものを適用しない。
+        # 日次/週次損失停止(本当のリスク停止、no_dd_stopでも適用され続ける)とDD停止を
+        # 切り分けるため、2週に分けて損失を発生させる: 第1週にA(-9%、週次停止には
+        # 抵触するがDD10%には未達)、週をまたいで第2週にC(-1.8%、週次は新たにリセット
+        # されているため抵触しないが、累積DDは10.8%に達する)。この第2週のDD単独の
+        # ブレイクに対してB向けの新規発注が許可されるかどうかを見る。
+        cfg = make_risk_cfg(drawdown_stop_cooldown_sessions=3)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        # 775/1000=0.775という比率は典型的な分割・併合比率(0.1/0.2/0.25/0.333/0.5/
+        # 0.667/1.5/2/3/4/5/10、tolerance3%)のいずれにも該当しないため、
+        # is_plausible_split_ratioによる分割判定(価格調整)の対象にならず、
+        # 通常の大幅な価格変動として扱われる(100等の分割比そのものだと誤判定される)。
+        bars_a = [bar("2024-01-01", "A", 1000, 1000, 1000, 1000),
+                  bar("2024-01-02", "A", 1000, 1000, 1000, 1000),
+                  bar("2024-01-03", "A", 775, 775, 775, 775)]
+        bars_c = [bar(d, "C", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-08", "2024-01-09"]] + [
+            bar("2024-01-10", "C", 480, 480, 480, 480)]
+        bars_b = [bar(d, "B", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-08", "2024-01-09", "2024-01-10"]] + [
+            bar(d, "B", 500, 505, 495, 500) for d in ["2024-01-11", "2024-01-12"]]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        sig_c = FakeSignal(date="2024-01-08", code="C", entry_price=500, stop_price=480)
+        sig_b = FakeSignal(date="2024-01-10", code="B", entry_price=500, stop_price=480)
+        signals = [sig_a, sig_c, sig_b]
+        bars = {"A": bars_a, "C": bars_c, "B": bars_b}
+
+        halted_result = bt.run_backtest(signals, bars, risk_cfg=cfg, exec_cfg=exec_cfg)
+        self.assertGreaterEqual(halted_result.dd_halt_trigger_count, 1)
+        halted_b = [t for t in halted_result.trades + halted_result.unsettled_trades if t.code == "B"]
+        self.assertEqual(halted_b, [], "既定(dd_release_policy='none')ではDD停止中は新規発注されない")
+        self.assertFalse(
+            any(h.get("daily_or_weekly_loss_halt") for h in halted_result.halts
+                if h.get("date", "") >= "2024-01-10"),
+            "第2週のB向け停止は日次/週次損失ではなく、DD単独が原因であるはず")
+
+        result = bt.run_backtest(signals, bars, risk_cfg=cfg, exec_cfg=exec_cfg,
+                                  dd_release_policy="no_dd_stop")
+        self.assertEqual(result.dd_halt_trigger_count, 0)
+        self.assertEqual(result.dd_halt_days, 0)
+        b_trades = [t for t in result.trades + result.unsettled_trades if t.code == "B"]
+        self.assertIn("2024-01-11", [t.entry_date for t in b_trades],
+                      "DD停止そのものが無いので、第2週のDD単独ブレイクはBの発注を妨げないはず")
 
     def test_check_trading_halt_distinguishes_capacity_from_risk_halt(self):
         # 単に同時保有上限に達しているだけ(通常運用)と、資金管理上の本当のリスク停止
@@ -468,7 +539,7 @@ class RiskStateSeparationRegressionTests(unittest.TestCase):
         # True)では前日満席だった事実を翌日に持ち越すため、寄付きで枠が空いても
         # 同日の新規発注はブロックされたままになる。修正後は枠が空いた分だけ新規発注できる。
         cfg = make_risk_cfg(max_concurrent_positions=2)
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         bars_a = [
             bar("2024-01-01", "A", 1000, 1010, 990, 1000),
             bar("2024-01-02", "A", 1000, 1010, 990, 1000),  # エントリー(①で満席化)
@@ -499,7 +570,7 @@ class RiskStateSeparationRegressionTests(unittest.TestCase):
         # (3) 前日満席、翌日寄付き決済不能(ストップ安張り付き): 枠は空かないので、
         # 新規発注は(本当のリスク停止ではなく)満席のまま③側ループで拒否される。
         cfg = make_risk_cfg(max_concurrent_positions=2)
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         prior_close = 1000.0
         limit_down = em.limit_down_price(prior_close)
         bars_a = [
@@ -563,7 +634,7 @@ class RiskStateSeparationRegressionTests(unittest.TestCase):
         # 意思決定(数量・エントリー価格)は前日終値と当日始値のみに基づくため、当日の
         # 高値・安値・終値を変えても数量・エントリー価格は変化しないはず。
         cfg = make_risk_cfg()
-        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
         sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
 
         bars_variant_1 = [
@@ -577,12 +648,18 @@ class RiskStateSeparationRegressionTests(unittest.TestCase):
         # 両変種とも寄付き(1020)で約定しているはずで、数量・エントリー価格・目標値は同一
         # (高値安値終値の違いは、同日④のその後の決済判定だけに影響し、③の発注意思・
         # 数量には影響しないはず)。
+        # この検証対象は数量・発注意思の不変性であり、Ver.9.0追加監査指示書3章の
+        # 買付上限価格チェック(両変種とも同一始値1020への寄付きギャップアップで、
+        # 通常は見送り対象になりうる、別の独立した修正)とは無関係なため、
+        # legacy_preopen_cost_and_price_cap=Trueでその機能を外して検証する。
         audit_log_1: list[dict] = []
         audit_log_2: list[dict] = []
         bt.run_backtest([sig], {"T": bars_variant_1}, risk_cfg=cfg, exec_cfg=exec_cfg,
-                         close_open_positions_at_end=False, audit_log=audit_log_1, run_id="v1")
+                         close_open_positions_at_end=False, audit_log=audit_log_1, run_id="v1",
+                         legacy_preopen_cost_and_price_cap=True)
         bt.run_backtest([sig], {"T": bars_variant_2}, risk_cfg=cfg, exec_cfg=exec_cfg,
-                         close_open_positions_at_end=False, audit_log=audit_log_2, run_id="v2")
+                         close_open_positions_at_end=False, audit_log=audit_log_2, run_id="v2",
+                         legacy_preopen_cost_and_price_cap=True)
         entry_1 = next(r for r in audit_log_1 if r["event"] == "entry_filled")
         entry_2 = next(r for r in audit_log_2 if r["event"] == "entry_filled")
         self.assertEqual(entry_1["shares"], entry_2["shares"])
@@ -596,6 +673,108 @@ class MetricsTests(unittest.TestCase):
                                       initial_capital_jpy=1_000_000)
         self.assertEqual(metrics["trade_count"], 0)
         self.assertIsNone(metrics["profit_factor"])
+
+
+class PreopenOrderExecutionAuditTests(unittest.TestCase):
+    """Ver.9.0追加監査指示書3章「寄付き発注の追加監査」の回帰テスト。"""
+
+    def test_gap_up_beyond_preopen_max_buy_price_is_skipped_not_chased(self):
+        # 反例: 前日終値基準で数量を決めても、実際の寄付きが大きく上に跳ねれば
+        # (ストップ価格は絶対値で固定のため)実際のリスクが予定の2%予算を超える。
+        # 寄付き前に確定した買付上限価格を超える場合は見送るべきで、
+        # 数量そのままで高い価格を追いかけて約定してはならない。
+        bars = [
+            bar("2024-01-01", "T", 1000, 1000, 1000, 1000),
+            bar("2024-01-02", "T", 1050, 1060, 1040, 1050),  # 5%のギャップアップ
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
+        cfg = make_risk_cfg()
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        audit_log: list[dict] = []
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg,
+                                  audit_log=audit_log)
+        self.assertEqual(len(result.trades) + len(result.unsettled_trades), 0,
+                          "買付上限価格を超えるギャップアップは見送るはず(追いかけて約定してはならない)")
+        rejected = [r for r in audit_log if r["event"] == "signal_rejected" and r["code"] == "T"]
+        self.assertTrue(rejected)
+        self.assertEqual(rejected[-1]["unfilled_reason"], "actual_open_exceeds_preopen_max_buy_price")
+        self.assertEqual(rejected[-1]["category"], "EXECUTION_BLOCKED")
+
+    def test_gap_up_within_preopen_max_buy_price_still_fills(self):
+        # 買付上限価格のしきい値以内の小さなギャップアップは通常どおり約定するはず
+        # (本修正はギャップアップそのものを禁止するのではなく、予定リスクを超える
+        # 場合のみ見送る)。stop距離を47円にして100株単位の切り下げによる余裕を作る。
+        bars = [
+            bar("2024-01-01", "T", 1000, 1000, 1000, 1000),
+            bar("2024-01-02", "T", 1002, 1005, 998, 1002),  # 0.2%の小さなギャップアップ
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=953)
+        cfg = make_risk_cfg()
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg)
+        self.assertEqual(len(result.trades) + len(result.unsettled_trades), 1,
+                          "予定リスク予算内のギャップアップは通常どおり約定するはず")
+
+    def test_fees_and_margin_interest_are_included_in_planned_risk_budget(self):
+        # 手数料・信用金利を含めても予定リスクが2%予算を超えないよう株数が
+        # 切り下げられることを確認する(指示書「手数料・スリッページ・信用金利等も
+        # 予定損失に含める」対応)。stop距離を極端に狭くし、コストの影響を際立たせる。
+        bars = [
+            bar("2024-01-01", "T", 1000, 1000, 1000, 1000),
+            bar("2024-01-02", "T", 1000, 1005, 995, 1000),  # ギャップ無し
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=990)
+        cfg = make_risk_cfg()  # equity=1,000,000, risk_per_trade_pct=2.0 → budget=20,000
+        # スリッページは0にして買付上限価格チェック(別の独立した修正)との混在を避け、
+        # 手数料・信用金利の予定リスク算入という本テストの対象だけを検証する。
+        exec_cfg = em.ExecutionConfig(slippage_bps=0.0)  # 既定の手数料0.099%・信用金利年2.75%を使う
+        audit_log: list[dict] = []
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg,
+                                  audit_log=audit_log)
+        entries = [r for r in audit_log if r["event"] == "entry_filled"]
+        self.assertEqual(len(entries), 1)
+        # コストを考慮しない旧実装ならstop距離10円→2000株になるはずだが、
+        # 手数料・金利を含めると2%予算を超えるため、より少ない株数に切り下げられるはず。
+        self.assertLess(entries[0]["shares"], 2000)
+        self.assertGreater(entries[0]["shares"], 0)
+
+    def test_same_open_gap_settlement_cash_not_available_for_same_day_new_order_sizing(self):
+        # Ver.9.0追加監査指示書3章「同一寄付きの決済で得られる資金を、発注前に
+        # 利用可能だった資金として扱わない」の反例。Aが寄付きで大きく利益確定
+        # (ギャップアップでの利確)しても、その現金は当日Cの新規発注の数量決定には
+        # 使われず、前営業日終値時点のequityのみが使われるはず(枠=capacityが
+        # 空くこと自体は別の構造的事実であり、ここでは妨げない)。
+        cfg = make_risk_cfg(max_concurrent_positions=1)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        bars_a = [
+            bar("2024-01-01", "A", 1000, 1000, 1000, 1000),
+            bar("2024-01-02", "A", 1000, 1000, 1000, 1000),  # エントリー
+            bar("2024-01-03", "A", 1400, 1400, 1400, 1400),  # ②で大きく利確ギャップ(+40%)
+        ]
+        bars_c = [bar(d, "C", 500, 505, 495, 500) for d in
+                  ["2024-01-01", "2024-01-02", "2024-01-03"]]
+        sig_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        sig_a.atr_at_entry = None
+        sig_c = FakeSignal(date="2024-01-02", code="C", entry_price=500, stop_price=480)
+        audit_log: list[dict] = []
+        result = bt.run_backtest([sig_a, sig_c], {"A": bars_a, "C": bars_c}, risk_cfg=cfg,
+                                  exec_cfg=exec_cfg, audit_log=audit_log)
+        entries_c = [r for r in audit_log if r["event"] == "entry_filled" and r["code"] == "C"]
+        self.assertEqual(len(entries_c), 1)
+        # 前営業日終値時点のequity(1,000,000、まだAの利確を反映しない)基準の
+        # 数量=20,000/20=1000株。当日Aの利確後equity(かなり大きい)を使っていれば
+        # もっと多い株数になってしまうはず。
+        self.assertEqual(entries_c[0]["shares"], 1000)
+        self.assertEqual(entries_c[0]["buying_power_jpy"], 1_000_000)
+
+        # 旧実装(legacy_same_open_settlement_funds_available=True)では、Aの利確後の
+        # 現金を使うため、数量がより多くなるはず(反例)。
+        legacy_log: list[dict] = []
+        bt.run_backtest([sig_a, sig_c], {"A": bars_a, "C": bars_c}, risk_cfg=cfg, exec_cfg=exec_cfg,
+                         audit_log=legacy_log, legacy_same_open_settlement_funds_available=True)
+        legacy_entries_c = [r for r in legacy_log if r["event"] == "entry_filled" and r["code"] == "C"]
+        self.assertEqual(len(legacy_entries_c), 1)
+        self.assertGreater(legacy_entries_c[0]["shares"], 1000)
 
 
 if __name__ == "__main__":

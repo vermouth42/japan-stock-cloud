@@ -24,8 +24,11 @@ capital:
   max_concurrent_positions: 2
   max_total_planned_risk_pct: 4.0
   max_drawdown_stop_pct: 10.0
-  # Ver.9.0監査指示書P1「最大DD停止の解除条件を明確化する」対応の暫定値。
-  # DECISION_LOG.md参照(独立監査の正式仕様待ち)。
+  # Ver.9.0追加監査指示書1章「DD停止解除条件の再設計」対応。この値自体は
+  # backtest.run_backtestのdd_release_policy="cooldown"(研究用途専用の比較設定)を
+  # 明示的に指定した場合にのみ使われる。正式な比較基準はdd_release_policy="none"
+  # (自動解除しない)であり、この値は既定では一切使われない。DD_POLICY_COMPARISON_
+  # REPORT.md・DECISION_LOG.md参照。
   drawdown_stop_cooldown_sessions: 20
   allow_margin: true
   forbid_averaging_down: true
