@@ -81,6 +81,11 @@ def _win_rate(pnls: list[float]) -> float | None:
 
 
 def _profit_concentration(trades: list) -> dict:
+    """第2回独立監査準備指示5章対応。`total_profit_jpy`は**総利益(gross profit、
+    勝ち取引のみの合計)**であり、純利益(総利益-総損失)ではない(`top_n_share`の
+    分母はgross profit)。この定義を明示する(指示書「分母が総利益か純利益かを
+    明記する」)。
+    """
     pnls_with_code = [(t.pnl_jpy or 0.0, t.code, (t.exit_date or t.entry_date)[:7]) for t in trades]
     total_profit = sum(p for p, _, _ in pnls_with_code if p > 0)
     sorted_wins = sorted((p for p, _, _ in pnls_with_code if p > 0), reverse=True)
@@ -100,6 +105,7 @@ def _profit_concentration(trades: list) -> dict:
     months_sorted = sorted(by_month.items(), key=lambda kv: kv[1], reverse=True)
     return {
         "total_profit_jpy": total_profit,
+        "total_profit_jpy_definition": "gross_profit(勝ち取引のみの合計、純利益ではない)",
         "top1_trade_share_pct": top_n_share(1),
         "top3_trade_share_pct": top_n_share(3),
         "top5_trade_share_pct": top_n_share(5),
@@ -111,6 +117,24 @@ def _profit_concentration(trades: list) -> dict:
         "top_month_share_pct": (months_sorted[0][1] / total_profit * 100
                                  if months_sorted and total_profit > 0 else None),
         "top_month": months_sorted[0][0] if months_sorted else None,
+    }
+
+
+def _excluding_top_trades(trades: list, n_exclude: int) -> dict:
+    """第2回独立監査準備指示5章「上位利益取引を除外した場合の結果を報告する」対応。
+    利益上位n_exclude件の取引そのものを標本から除外した場合のPF・勝率・取引数を返す
+    (上位取引への依存度を、集中度%とは別の角度=除外後の実際の成績で確認する)。
+    """
+    pnls = [t.pnl_jpy or 0.0 for t in trades]
+    sorted_idx = sorted(range(len(pnls)), key=lambda i: pnls[i], reverse=True)
+    excluded_idx = set(sorted_idx[:n_exclude])
+    remaining = [p for i, p in enumerate(pnls) if i not in excluded_idx]
+    return {
+        "n_excluded": min(n_exclude, len(pnls)),
+        "remaining_trade_count": len(remaining),
+        "profit_factor": _profit_factor(remaining),
+        "win_rate_pct": _win_rate(remaining),
+        "total_pnl_jpy": sum(remaining) if remaining else 0.0,
     }
 
 
@@ -161,6 +185,8 @@ def main() -> None:
             "profit_factor_bootstrap_ci_95": pf_ci,
             "win_rate_pct_bootstrap_ci_95": win_rate_ci,
             "profit_concentration": _profit_concentration(trades),
+            "excluding_top1_trade": _excluding_top_trades(trades, 1),
+            "excluding_top3_trades": _excluding_top_trades(trades, 3),
             "monte_carlo_block1": vars(mc_block1) if mc_block1 else None,
             "monte_carlo_block5_autocorrelation_aware": vars(mc_block5) if mc_block5 else None,
         }
