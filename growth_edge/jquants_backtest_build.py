@@ -54,10 +54,15 @@ def load_progress_dates() -> tuple[list[str], list[str]]:
     ログ行まで日足として扱おうとしてKeyErrorになっていた。日足(kindキー自体を
     持たない)は、master・fins_summary・fins_summary_by_dateのいずれでもない
     行として判定する。
+
+    Ver.9.0開発続行指示で発見・修正: valuation一括取得(kind="valuation_by_date")を
+    追加した際、この関数の除外リストに加えていなかったため、valuationのみ取得済み
+    (bars/dailyは未取得)の日付までdaily_datesに混入し、`build_bars_by_code`が
+    その日付でCacheOnlyMissを送出する不具合があった(自己発見、2026-12-08)。
     """
     lines = [json.loads(l) for l in (ROOT / "cache" / "jquants_bulk_fetch_progress.jsonl")
              .read_text(encoding="utf-8").splitlines()]
-    non_daily_kinds = ("master", "fins_summary", "fins_summary_by_date")
+    non_daily_kinds = ("master", "fins_summary", "fins_summary_by_date", "valuation_by_date")
     master_dates = sorted({l["date"] for l in lines if l.get("kind") == "master" and l.get("status") == "ok"})
     daily_dates = sorted({l["date"] for l in lines
                           if l.get("kind") not in non_daily_kinds and l.get("status") == "ok"})
@@ -76,10 +81,19 @@ def build_market_cap_by_code_from_valuation(daily_dates: list[str]) -> dict[str,
     確認済み)。ETF・ETN・新規上場直後(初回決算前)の銘柄はvaluation側がNullになる
     ことがあるため、呼び出し側(build_bars_by_code)でbars/dailyのMktCapに
     フォールバックする設計とする。
+
+    bars/dailyとvaluationは異なる時点で一括取得したため、無料プランのローリング
+    ウィンドウの前進により、bars/dailyの取得範囲の方がvaluationより数日分
+    広い(古い)場合がある(自己発見、2026-12-08)。valuation側にキャッシュが無い
+    日付はCacheOnlyMiss(CACHE_ONLY_MODE中)を無視してスキップする(その日付の
+    全銘柄がbars/dailyのMktCapへフォールバックする、呼び出し側の設計通り)。
     """
     out: dict[str, dict[str, float]] = defaultdict(dict)
     for d in daily_dates:
-        data = jq._get("/equities/valuation", {"date": d}, use_cache=True)
+        try:
+            data = jq._get("/equities/valuation", {"date": d}, use_cache=True)
+        except jq.CacheOnlyMiss:
+            continue
         for row in data.get("data", []):
             code = row.get("Code")
             mktcap = row.get("MktCap")

@@ -31,6 +31,25 @@ class LoadProgressDatesTests(unittest.TestCase):
         self.assertEqual(daily_dates, ["2024-09-13"])
         self.assertEqual(master_dates, ["2024-09-13"])
 
+    def test_valuation_by_date_log_lines_excluded_from_daily_dates(self):
+        # Ver.9.0開発続行指示で発見: valuation一括取得(kind="valuation_by_date")の
+        # ログ行が除外リストに無く、bars/dailyが未取得の日付までdaily_datesに
+        # 混入し、build_bars_by_codeがCacheOnlyMissを送出していた。
+        lines = [
+            {"date": "2024-09-13", "status": "ok", "rows": 100},
+            {"date": "2026-09-15", "status": "ok", "rows": 4446, "kind": "valuation_by_date"},
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            progress_path = Path(d) / "cache" / "jquants_bulk_fetch_progress.jsonl"
+            progress_path.parent.mkdir(parents=True, exist_ok=True)
+            progress_path.write_text("\n".join(json.dumps(l) for l in lines), encoding="utf-8")
+
+            with mock.patch.object(jb, "ROOT", Path(d)):
+                master_dates, daily_dates = jb.load_progress_dates()
+
+        self.assertEqual(daily_dates, ["2024-09-13"],
+                         "valuation_by_dateのみ取得済みの日付はdaily_datesに含めないはず")
+
 
 class BuildBarsByCodeAdjustedPriceTests(unittest.TestCase):
     """Ver.9.0追加監査指示書「株式分割・併合の公式調整係数への移行」の回帰テスト。"""
@@ -114,6 +133,21 @@ class ValuationMarketCapMigrationTests(unittest.TestCase):
                          "valuation側の値を優先するはず")
         self.assertEqual(bars_by_code["77770"][0]["market_cap_million_jpy"], 8000.0,
                          "valuation側に無い銘柄はbars/dailyのMktCapにフォールバックするはず")
+
+    def test_build_market_cap_by_code_from_valuation_skips_dates_missing_from_cache(self):
+        # 反例: bars/dailyとvaluationを別時点で一括取得したため、ローリング
+        # ウィンドウの前進でbars/daily側がvaluationより古い日付を含む場合がある。
+        # その日付はCacheOnlyMissを無視してスキップし、他の日付は正常に処理する。
+        def fake_get(path, params, use_cache=True):
+            if params["date"] == "2024-09-13":
+                raise jb.jq.CacheOnlyMiss("no cache for 2024-09-13")
+            return {"data": [{"Date": "2026-01-28", "Code": "29830", "MktCap": 49000.0}]}
+
+        with mock.patch.object(jb.jq, "_get", side_effect=fake_get):
+            result = jb.build_market_cap_by_code_from_valuation(["2024-09-13", "2026-01-28"])
+
+        self.assertEqual(result["29830"]["2026-01-28"], 49000.0,
+                         "キャッシュ欠落日をスキップしても他の日付は正常に処理されるはず")
 
     def test_default_behavior_unchanged_when_valuation_map_not_passed(self):
         # market_cap_by_code_from_valuationを渡さない既存呼び出し元の挙動は不変。
