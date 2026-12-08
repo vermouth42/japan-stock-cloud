@@ -361,6 +361,15 @@ def run_backtest(
                 else equity_before_todays_settlement
             )
             equity_for_sizing = base_equity_for_sizing + unrealized_at_open
+            # 第2回独立監査準備指示1章対応。SBI証券公式ページ(確認日2026-12-08、
+            # risk_manager.pyのコメント参照)は、信用建余力の計算において保有建玉の
+            # 評価損益合計を「マイナス(損)の場合のみ差し引き、プラス(益)の場合は
+            # ゼロとして計算する」と明記している。equity_for_sizing(リスク予算の
+            # サイジング用、2%ルール等の内部基準)は評価損益を対称に加算する既存設計の
+            # ままとし(こちらはブローカーの規則ではなく本戦略自身の内部リスク管理
+            # パラメータ)、信用余力(ブローカー規則そのもの)の判定にのみ、評価益を
+            # ゼロとして扱う非対称な基準を別途適用する。
+            margin_buying_power_base = base_equity_for_sizing + min(unrealized_at_open, 0.0)
 
             open_notional = sum(t.entry_price * t.shares for t in open_positions)
             open_codes = {t.code for t in open_positions}
@@ -483,11 +492,35 @@ def run_backtest(
                          unfilled_reason="total_planned_risk_exceeded")
                     continue  # 合計予定リスク4%超過を防止
                 new_notional = actual_entry_price * plan.shares
-                if (open_notional + new_notional) > equity_for_sizing * risk_cfg.margin_multiple:
+                # 第2回独立監査準備指示1章対応。allow_margin=False(現物、信用口座区分が
+                # 不明または現物のみでの検証)の場合は倍率1.0(レバレッジ無し)を使う。
+                # margin_multiple自体は「本人の信用口座区分が不明な場合は断定しない」
+                # 制約により、通常信用の理論倍率1/0.31のみを表し、はじめて信用(倍率1.0、
+                # 現物と事実上同じ)はallow_margin=Falseの実行で別途検証する。
+                effective_margin_multiple = risk_cfg.margin_multiple if risk_cfg.allow_margin else 1.0
+                margin_capacity_exceeded = (
+                    (open_notional + new_notional) > margin_buying_power_base * effective_margin_multiple
+                )
+                # 最低委託保証金30万円を下回る場合、新規建は一切できない(SBI証券公式
+                # ページ)。信用取引(allow_margin=True)のみに適用する規則であり、現物には
+                # 適用しない。
+                margin_floor_breached = (
+                    risk_cfg.allow_margin and margin_buying_power_base < risk_cfg.margin_minimum_deposit_jpy
+                )
+                # 1回の新規建の上限(SBI証券公式ページ、原則1億円)。信用・現物いずれにも
+                # 単一注文の上限として適用する。
+                single_order_cap_exceeded = new_notional > risk_cfg.margin_max_single_order_jpy
+                if margin_capacity_exceeded or margin_floor_breached or single_order_cap_exceeded:
+                    if margin_floor_breached:
+                        reason = "margin_minimum_deposit_breached"
+                    elif single_order_cap_exceeded:
+                        reason = "margin_single_order_cap_exceeded"
+                    else:
+                        reason = "margin_capacity_exceeded"
                     _log("signal_rejected", date=date, code=sig.code, decision_time=prior_date,
                          order_time=f"{date}_open", fill_time=None, order_type="market_buy", rank_in_day=rank,
-                         shares=plan.shares, buying_power_jpy=equity_for_sizing,
-                         unfilled_reason="margin_capacity_exceeded")
+                         shares=plan.shares, buying_power_jpy=margin_buying_power_base,
+                         unfilled_reason=reason)
                     continue  # 信用余力超過を防止(約定不能として見送る。約定時点で判明する実際の
                               # 発注金額(actual_entry_price基準)で判定するため、数量決定自体とは別)
                 open_notional += new_notional

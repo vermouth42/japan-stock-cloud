@@ -83,5 +83,27 @@ class GuardrailTests(unittest.TestCase):
         self.assertFalse(rm.reject_stop_widening(cfg, original_stop=950, new_stop=960, is_long=True))
 
 
+class MarginConfigDefaultsTests(unittest.TestCase):
+    """第2回独立監査準備指示1章「SBI証券の信用余力計算を訂正」の回帰テスト。"""
+
+    def test_default_margin_multiple_uses_sbi_official_31_percent_ratio(self):
+        cfg = make_risk_cfg()
+        self.assertAlmostEqual(cfg.margin_multiple, 1 / 0.31, places=8)
+
+    def test_from_config_default_margin_multiple_uses_31_percent(self):
+        cfg = rm.RiskConfig.from_config({"capital": {
+            "initial_jpy": 1_000_000, "risk_per_trade_pct": 2.0, "min_risk_reward": 2.0,
+            "target_risk_reward": 3.0, "lot_size": 100, "daily_loss_stop_pct": 4.0,
+            "weekly_loss_stop_pct": 6.0, "max_concurrent_positions": 2,
+            "max_total_planned_risk_pct": 4.0, "max_drawdown_stop_pct": 10.0,
+        }})
+        self.assertAlmostEqual(cfg.margin_multiple, 1 / 0.31, places=8)
+
+    def test_default_margin_floor_and_single_order_cap_match_sbi_official_values(self):
+        cfg = make_risk_cfg()
+        self.assertEqual(cfg.margin_minimum_deposit_jpy, 300_000)
+        self.assertEqual(cfg.margin_max_single_order_jpy, 100_000_000)
+
+
 if __name__ == "__main__":
     unittest.main()

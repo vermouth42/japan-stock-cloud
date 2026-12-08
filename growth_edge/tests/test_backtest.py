@@ -184,6 +184,82 @@ class DailySequencingTests(unittest.TestCase):
         max_open = max(p["open_positions"] for p in result.equity_curve)
         self.assertEqual(max_open, 1)  # 1銘柄目でほぼ全資金を使い、2銘柄目は信用余力超過で拒否
 
+
+class MarginCapacityAccuracyTests(unittest.TestCase):
+    """第2回独立監査準備指示1章「SBI証券の信用余力計算を訂正」の回帰テスト。"""
+
+    def test_allow_margin_false_uses_multiplier_1_regardless_of_margin_multiple(self):
+        # allow_margin=Falseは現物(信用口座区分が不明な場合の安全側検証)であり、
+        # margin_multipleがいくら大きく設定されていても倍率1.0(レバレッジ無し)が
+        # 適用されるはず。
+        cfg = make_risk_cfg(max_concurrent_positions=10, margin_multiple=10.0,
+                             allow_margin=False, max_total_planned_risk_pct=100.0,
+                             risk_per_trade_pct=4.0)
+        bars = {
+            code: [bar("2024-01-01", code, 1000, 1010, 990, 1000),
+                   bar("2024-01-02", code, 1000, 1010, 990, 1000),
+                   bar("2024-01-03", code, 1000, 1010, 990, 1000)]
+            for code in ["A", "B"]
+        }
+        signals = [FakeSignal(date="2024-01-01", code=c, entry_price=1000, stop_price=950)
+                   for c in ["A", "B"]]
+        result = bt.run_backtest(signals, bars, risk_cfg=cfg)
+        max_open = max(p["open_positions"] for p in result.equity_curve)
+        # 1銘柄目が資金の80%相当(4%リスク÷stop距離50/entry1000)を使うため、
+        # 倍率1.0のままでは2銘柄目は信用余力(=現物余力)超過で拒否される。
+        self.assertEqual(max_open, 1)
+
+    def test_unrealized_gain_on_open_position_does_not_expand_margin_capacity(self):
+        # SBI証券公式ページ: 評価損益合計がプラス(益)の場合はゼロとして計算する
+        # (益を信用余力に加算しない)。既存建玉に評価益が出ていても、2銘柄目の
+        # 信用余力が広がってはならない。
+        cfg = make_risk_cfg(max_concurrent_positions=10, margin_multiple=1.0,
+                             max_total_planned_risk_pct=100.0, risk_per_trade_pct=4.0)
+        bars_a = [
+            bar("2024-01-01", "A", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "A", 1000, 1010, 990, 1000),   # エントリー
+            bar("2024-01-03", "A", 2000, 2010, 1990, 2000),  # 寄付きで評価益(含み益)が発生
+        ]
+        bars_b = [
+            bar("2024-01-01", "B", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "B", 1000, 1010, 990, 1000),
+            bar("2024-01-03", "B", 1000, 1010, 990, 1000),   # ③でここに新規発注を試みる
+        ]
+        signal_a = FakeSignal(date="2024-01-01", code="A", entry_price=1000, stop_price=950)
+        signal_b = FakeSignal(date="2024-01-02", code="B", entry_price=1000, stop_price=950)
+        result = bt.run_backtest([signal_a, signal_b], {"A": bars_a, "B": bars_b}, risk_cfg=cfg)
+        trade_b = next((t for t in result.trades if t.code == "B"), None)
+        # Aが資金の80%相当を既に使っており、Aの評価益を信用余力に加算しない設計なら、
+        # Bは信用余力超過で拒否されるはず(加算してしまうバグがあれば約定してしまう)。
+        self.assertIsNone(trade_b)
+
+    def test_rejects_entry_breaching_minimum_margin_deposit_floor(self):
+        # SBI証券公式ページ: 信用建余力の基準となる資金(委託保証金相当)が30万円を
+        # 下回る場合、新規建は一切できない。
+        cfg = make_risk_cfg(initial_capital_jpy=250_000, max_concurrent_positions=10,
+                             margin_multiple=10.0, max_total_planned_risk_pct=100.0,
+                             risk_per_trade_pct=50.0, margin_minimum_deposit_jpy=300_000)
+        bars = [
+            bar("2024-01-01", "T", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "T", 1000, 1010, 990, 1000),
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg)
+        self.assertEqual(len(result.trades), 0)
+
+    def test_rejects_single_order_exceeding_margin_max_single_order_cap(self):
+        # SBI証券公式ページ: 1回の新規建は原則1億円を上限とする。
+        cfg = make_risk_cfg(initial_capital_jpy=1_000_000_000, max_concurrent_positions=10,
+                             margin_multiple=10.0, max_total_planned_risk_pct=100.0,
+                             risk_per_trade_pct=50.0, margin_max_single_order_jpy=100_000_000)
+        bars = [
+            bar("2024-01-01", "T", 1000, 1010, 990, 1000),
+            bar("2024-01-02", "T", 1000, 1010, 990, 1000),
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000, stop_price=950)
+        result = bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg)
+        self.assertEqual(len(result.trades), 0)
+
     def test_open_position_at_window_end_is_closed_not_dropped(self):
         bars = [
             bar("2024-01-01", "T", 1000, 1010, 990, 1000),

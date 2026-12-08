@@ -24,16 +24,30 @@ class RiskConfig:
     forbid_averaging_down: bool = True
     forbid_post_entry_stop_widening: bool = True
     allow_margin: bool = True
-    # Ver.9.0追加監査指示書「信用余力・現物余力・取引費用の精緻化」対応。制度信用の
-    # 委託保証金率30%(複数の証券会社の説明で確認、確認日2026-12-08、DECISION_LOG.md
-    # 参照。JPX自体の単一の公式数値は見つけられていない、証券会社ごとに上回る場合も
-    # ある)から導かれる最大信用倍率1/0.30=3.333...を使う(旧暫定値3.3から精度を
-    # わずかに改善)。維持率(最低保証金維持率、一般に20%程度だが証券会社ごとに
-    # 異なる)に基づく追加の保証金請求(margin call・強制決済)は本シミュレーションでは
-    # モデル化していない(最大DD停止が10%で新規発注を止めるため、本戦略の実際の
-    # 損失規模ではこの閾値に近づく前に停止がかかる想定だが、この想定自体は未検証。
-    # NEXT_ACTIONS.md参照)。
-    margin_multiple: float = 1 / 0.30
+    # 第2回独立監査準備指示1章「SBI証券の信用余力計算を訂正」対応。SBI証券の公式
+    # ヘルプページ(確認日2026-12-08、trade_stock_11_01.html・trade_stock_11_02.html、
+    # DECISION_LOG.md参照)によれば、通常信用(一般信用・制度信用)の新規建保証金率は
+    # 31%(はじめて信用は100%)であり、理論上の最大信用倍率は1/0.31=3.2258...。
+    # ただし公式ページは「信用建余力は固定倍率だけで計算しない」と明記しており、実際は
+    # 新規建日以降の予定委託保証金率を建玉ごとに計算し、最も低い予定委託保証金率が31%を
+    # 超える部分に相当する金額を余力とする(代用有価証券の評価額80%・既存建玉の評価損
+    # [評価益は加算しない]・諸経費を反映し、最低委託保証金30万円・1回の新規建上限1億円
+    # を適用)。本シミュレーションはbacktest.py側でmargin_buying_power_base(評価益を
+    # 加算しない資金)を用いて固定倍率1/0.31を掛ける近似を採用する(建玉ごとの個別の
+    # 予定保証金率計算までは行わない、簡略化であることを明記する)。本人の信用口座区分
+    # (通常信用かはじめて信用か)は不明であるため、allow_margin=Falseの場合は現物
+    # (倍率1.0、レバレッジ無し)として別個に検証し、信用取引が利用可能と断定しない
+    # (第2回独立監査準備指示1章の明示的制約)。
+    margin_multiple: float = 1 / 0.31
+    # 最低委託保証金(SBI証券公式ページ、新規建時・維持時とも30万円)。本シミュレーションの
+    # 資金規模(100万円→1000万円目標)ではこの水準まで資金が減る前に最大DD停止(10%、
+    # 資金の90%以上残存)が先に効くため実際に拘束力を持つことは想定していないが、
+    # 正確性のため境界チェックとして実装する(系列B[DD停止なし研究用途]ではDD停止が
+    # 効かないため理論上到達しうる)。
+    margin_minimum_deposit_jpy: float = 300_000
+    # 1回の新規建注文の上限(SBI証券公式ページ、原則1億円)。本シミュレーションの
+    # 資金規模では通常発生しないが、正確性のため境界チェックとして実装する。
+    margin_max_single_order_jpy: float = 100_000_000
     # Ver.9.0監査指示書P1「最大DD停止の解除条件を明確化する」対応。
     # 「equityが戻せば解除する」という条件は、新規発注を止めている間はそもそも新しい
     # 損益が発生しないため(既存建玉がすべて決済済みなら特に)equityが変化せず、
@@ -60,7 +74,9 @@ class RiskConfig:
             forbid_averaging_down=c.get("forbid_averaging_down", True),
             forbid_post_entry_stop_widening=c.get("forbid_post_entry_stop_widening", True),
             allow_margin=c.get("allow_margin", True),
-            margin_multiple=c.get("margin_multiple", 1 / 0.30),
+            margin_multiple=c.get("margin_multiple", 1 / 0.31),
+            margin_minimum_deposit_jpy=c.get("margin_minimum_deposit_jpy", 300_000),
+            margin_max_single_order_jpy=c.get("margin_max_single_order_jpy", 100_000_000),
             drawdown_stop_cooldown_sessions=c.get("drawdown_stop_cooldown_sessions", 20),
         )
 
