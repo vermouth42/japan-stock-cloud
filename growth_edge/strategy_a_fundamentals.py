@@ -11,14 +11,39 @@ Sales/OP/OdP/NP/EPS・会社予想FSales/FOP/FOdP/FNP/FEPS、いずれも各開�
 
 **過去の会社予想は当時公表されていた値をそのまま使う**(指示書「訂正後の数値を
 遡及適用しない」)。具体的には、ある開示時点iの実績を評価する際、その直前の
-開示(i-1)が当時公表していた会社予想(FNP等)をそのまま比較対象とする。後から
-修正された予想・実績を遡って適用することはしない。
+開示(i-1以前で直近に有効な値を持つもの)が当時公表していた会社予想(FNP等)を
+そのまま比較対象とする。後から修正された予想・実績を遡って適用することはしない。
+
+第2回独立監査準備指示3章「戦略Aの財務期間比較の修正」対応(2026-12-08)。実際の
+`/fins/summary`データを調査した結果(DECISION_LOG.md参照)、以下が確認された:
+- `FNP`等(F接頭辞、2Q接尾辞なし)は常に**通期(FY)**の会社予想であり、その行の
+  `CurPerType`が1Q/2Q/3Qであっても通期実績と比較すべきものではない。
+  `FNP2Q`等(2Q接尾辞付き)は半期(2Q累計)の会社予想。1Q・3Q単独の会社予想
+  フィールドは存在しない(J-Quants側の提供範囲の限界、データ不足)。
+- `DocType`フィールドで実際の決算短信(給弾)と、業績予想のみの修正発表
+  (`EarnForecastRevision`等、実績値が空)を区別できる。
+- 同一銘柄・同一対象期間(`CurPerSt`/`CurPerEn`/`CurPerType`)に対して、日付の異なる
+  複数の実績開示が存在する場合がある(訂正後の財務諸表の再提出。実例: 銘柄コード
+  66350のFY2025実績が2026-02-16開示[NP=184百万円]と2026-03-04開示[NP=208百万円]の
+  2回提出されている)。後者を`is_correction=True`としてマークする。
+- `RetroRst`(遡及修正)・`SigChgInC`(連結範囲の有意な変更)・`ChgByASRev`/`ChgAcEst`
+  (会計基準・会計上の見積りの変更)の各フラグが提供されている。前年同期比較の
+  いずれかの側でこれらがTrueの場合、比較基盤(会計基準・連結範囲)が異なるため
+  前年同期比を計算しない(捏造しない)。
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import market_calendar as mcal
+
+# 実際の決算短信(業績予想のみの修正発表ではない)のDocTypeプレフィックス一覧
+# (DECISION_LOG.md記載の実データ調査、530ファイル・37,991行の`/fins/summary`
+# キャッシュから収集した全DocType値に基づく)。
+_ACTUAL_DOCTYPE_PREFIXES = (
+    "1QFinancialStatements_", "2QFinancialStatements_", "3QFinancialStatements_",
+    "FYFinancialStatements_", "OtherPeriodFinancialStatements_",
+)
 
 
 def _to_float(value) -> float | None:
@@ -30,24 +55,47 @@ def _to_float(value) -> float | None:
         return None
 
 
+def _is_true(value) -> bool | None:
+    """"true"/"false"文字列をbool化する。空・Noneは不明としてNoneを返す(捏造しない)。"""
+    if value is None or value == "":
+        return None
+    return str(value).strip().lower() == "true"
+
+
+def _is_actual_financial_statement(doc_type: str | None) -> bool:
+    return bool(doc_type) and doc_type.startswith(_ACTUAL_DOCTYPE_PREFIXES)
+
+
 @dataclass
 class EarningsEvent:
     code: str
     disc_date: str
     disc_time: str
+    disc_no: str | None
+    doc_type: str | None
+    is_actual_disclosure: bool     # 実際の決算短信か(業績予想のみの修正発表ではない)
+    is_correction: bool            # 同一対象期間の実績開示が、これより前のDiscDateで既に存在するか
     cur_per_type: str | None     # "1Q"/"2Q"/"3Q"/"FY"等
     cur_fy_end: str | None
     sales: float | None
     op: float | None
     np: float | None
     eps: float | None
-    forecast_np_asof_prior_disclosure: float | None  # 直前開示時点で公表されていたFNP(同一FY)
-    guidance_surprise_pct: float | None   # (np - forecast_np_asof_prior_disclosure) / |forecast|
-    is_upward_revision: bool | None       # 直前開示と同一FYのFNPが上方修正されたか
+    forecast_np_asof_prior_disclosure: float | None  # 直前の有効な開示が公表していたFY予想FNP(同一FY)
+    guidance_surprise_pct: float | None   # 同一期間比較が可能な場合のみ算出(下記basis参照)
+    guidance_surprise_basis: str | None    # "FY_vs_FY"・"2Q_vs_2Q"・None(比較不可、データ不足または非実績開示)
+    fy_progress_ratio_pct: float | None   # 実績(今回の累計対象期間、種類問わず)÷直前有効FY予想×100。
+                                           # 「サプライズ」ではない独立した進捗指標(期間の単位が異なるため)。
+    is_upward_revision: bool | None       # 直前の有効な開示と同一FYのFNPが上方修正されたか
     yoy_sales_growth_pct: float | None    # 同じCurPerTypeの前年同期比(Sales)
-    yoy_op_growth_pct: float | None       # 同上(OP)
+    yoy_op_growth_pct: float | None        # 同上(OP)
     is_revenue_and_profit_growth: bool | None  # 増収増益(Sales・NPとも前年同期比プラス)
+    yoy_excluded_reason: str | None        # 前年同期比を計算しなかった理由(基盤不一致)。Noneなら除外なし
     is_after_market_close: bool | None    # 開示時刻が取引時間後かどうか(market_calendar)
+    disc_time_known: bool                  # 開示時刻が記録されているか
+    retrospective_restatement: bool | None     # RetroRst
+    sig_chg_in_consolidation: bool | None       # SigChgInC(連結範囲の有意な変更)
+    accounting_basis_changed: bool | None       # ChgByASRev または ChgAcEst
 
 
 def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
@@ -55,65 +103,143 @@ def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
     EarningsEventの列を構築する。各フィールドが計算できない場合はNoneとし、
     欠損を捏造しない。
     """
-    sorted_rows = sorted(rows, key=lambda r: (r.get("DiscDate") or "", r.get("DiscTime") or ""))
+    sorted_rows = sorted(
+        rows, key=lambda r: (r.get("DiscDate") or "", r.get("DiscTime") or "", r.get("DiscNo") or ""))
+
+    # 訂正検出の事前パス(指示書「訂正開示と原開示の関係...の管理」への対応)。
+    # 同一対象期間(CurPerSt/CurPerEn/CurPerType)の実績開示が複数ある場合、2番目
+    # 以降をis_correction=Trueとする。前年同期比・加速度判定のいずれも、訂正を
+    # 「前回」の基準としては使わない(元の開示を一貫して使う)。
+    is_actual_flags: list[bool] = []
+    is_correction_flags: list[bool] = []
+    seen_actual_periods: set[tuple[str, str, str | None]] = set()
+    for row in sorted_rows:
+        doc_type = row.get("DocType") or None
+        np_candidate = _to_float(row.get("NP"))
+        is_actual = _is_actual_financial_statement(doc_type) and np_candidate is not None
+        is_actual_flags.append(is_actual)
+        is_correction = False
+        if is_actual:
+            period_key = (row.get("CurPerSt") or "", row.get("CurPerEn") or "", row.get("CurPerType"))
+            if period_key in seen_actual_periods:
+                is_correction = True
+            else:
+                seen_actual_periods.add(period_key)
+        is_correction_flags.append(is_correction)
 
     events: list[EarningsEvent] = []
     for i, row in enumerate(sorted_rows):
         disc_date = row.get("DiscDate") or ""
         disc_time = row.get("DiscTime") or ""
+        disc_no = row.get("DiscNo") or None
+        doc_type = row.get("DocType") or None
         cur_per_type = row.get("CurPerType") or None
         cur_fy_end = row.get("CurFYEn") or None
+        cur_per_st = row.get("CurPerSt") or ""
         sales = _to_float(row.get("Sales"))
         op = _to_float(row.get("OP"))
         np_ = _to_float(row.get("NP"))
         eps = _to_float(row.get("EPS"))
 
-        # --- 会社予想比サプライズ(直前開示が当時公表していた同一FYのFNPと比較) ---
-        forecast_np_prior = None
+        is_actual = is_actual_flags[i]
+        is_correction = is_correction_flags[i]
+
+        retrospective_restatement = _is_true(row.get("RetroRst"))
+        sig_chg_in_consolidation = _is_true(row.get("SigChgInC"))
+        chg_as_rev = _is_true(row.get("ChgByASRev"))
+        chg_ac_est = _is_true(row.get("ChgAcEst"))
+        accounting_basis_changed = (
+            (bool(chg_as_rev) or bool(chg_ac_est)) if (chg_as_rev is not None or chg_ac_est is not None) else None
+        )
+
+        # --- 直前の「有効な」予想を遡って探す(同一FYの開示のうち、その時点で直近に
+        # 当該フィールドを公表していたものを使う。指示書「欠損によって最後の有効な
+        # 予想を失う」への対応、単に1つ前の行だけを見ない) ---
+        forecast_np_prior = None       # FY予想(FNP)
+        forecast_np_2q_prior = None    # 半期予想(FNP2Q)
+        for j in range(i - 1, -1, -1):
+            cand = sorted_rows[j]
+            if cand.get("CurFYEn") != cur_fy_end:
+                continue
+            if forecast_np_prior is None:
+                v = _to_float(cand.get("FNP"))
+                if v is not None:
+                    forecast_np_prior = v
+            if forecast_np_2q_prior is None:
+                v2 = _to_float(cand.get("FNP2Q"))
+                if v2 is not None:
+                    forecast_np_2q_prior = v2
+            if forecast_np_prior is not None and forecast_np_2q_prior is not None:
+                break
+
+        # --- 上方修正判定(同一FYのFY予想FNPが、直前の有効な開示より増えているか) ---
         is_upward_revision = None
-        prior = sorted_rows[i - 1] if i > 0 else None
-        if prior is not None and prior.get("CurFYEn") == cur_fy_end:
-            forecast_np_prior = _to_float(prior.get("FNP"))
-            cur_fnp = _to_float(row.get("FNP"))
-            if forecast_np_prior is not None and cur_fnp is not None:
-                is_upward_revision = cur_fnp > forecast_np_prior
+        cur_fnp = _to_float(row.get("FNP"))
+        if forecast_np_prior is not None and cur_fnp is not None:
+            is_upward_revision = cur_fnp > forecast_np_prior
 
+        # --- 会社予想比サプライズ(通期実績は通期予想、半期累計実績は半期予想とのみ
+        # 比較する。指示書「通期予想と通期実績の同期間比較」「四半期累計実績と対応する
+        # 同期間予想の比較」への対応。1Q・3Qは対応する予想フィールドがJ-Quants側に
+        # 存在しないため常にNone=データ不足とする、捏造しない) ---
         guidance_surprise_pct = None
-        if forecast_np_prior is not None and np_ is not None and forecast_np_prior != 0:
-            guidance_surprise_pct = (np_ - forecast_np_prior) / abs(forecast_np_prior) * 100
+        guidance_surprise_basis = None
+        if is_actual:
+            if cur_per_type == "FY" and forecast_np_prior not in (None, 0):
+                guidance_surprise_pct = (np_ - forecast_np_prior) / abs(forecast_np_prior) * 100
+                guidance_surprise_basis = "FY_vs_FY"
+            elif cur_per_type == "2Q" and forecast_np_2q_prior not in (None, 0):
+                guidance_surprise_pct = (np_ - forecast_np_2q_prior) / abs(forecast_np_2q_prior) * 100
+                guidance_surprise_basis = "2Q_vs_2Q"
 
-        # --- 前年同期比(同じCurPerTypeかつ、対象期間の開始年(CurPerSt)が
-        # ちょうど1年前の開示を探す)。DiscDateの近さだけで判定すると、同じ
-        # 決算期について数か月後に出る訂正版・別形式の開示(例: 短信と有報で
-        # 同じCurPerType="FY"が近接する)を誤って「前年同期」と判定してしまう
-        # ため、CurPerStの年を厳密に比較する。
+        # --- 四半期進捗率(「サプライズ」ではなく独立した研究指標。指示書「四半期進捗率を
+        # 独立した研究指標として管理」への対応。期間の単位が異なるため予想比較としては
+        # 扱わない) ---
+        fy_progress_ratio_pct = None
+        if is_actual and forecast_np_prior not in (None, 0):
+            fy_progress_ratio_pct = np_ / forecast_np_prior * 100
+
+        # --- 前年同期比(同じCurPerTypeかつ、対象期間の開始年(CurPerSt)がちょうど1年前の
+        # 実績開示を探す。指示書「対象年度、対象期間、会計基準、連結範囲の一致」への対応:
+        # 当期・前年同期のいずれかで遡及修正(RetroRst)または連結範囲の有意な変更
+        # (SigChgInC)があった場合、比較基盤が異なるため計算しない) ---
         yoy_sales_growth = yoy_op_growth = None
+        is_revenue_and_profit_growth = None
+        yoy_excluded_reason = None
         same_type_prior = None
-        cur_per_st = row.get("CurPerSt") or ""
         cur_year = cur_per_st[:4] if len(cur_per_st) >= 4 and cur_per_st[:4].isdigit() else None
-        if cur_year is not None:
+        if cur_year is not None and is_actual:
             target_year = str(int(cur_year) - 1)
             for j in range(i - 1, -1, -1):
                 candidate = sorted_rows[j]
                 cand_per_st = candidate.get("CurPerSt") or ""
                 if (candidate.get("CurPerType") == cur_per_type
-                        and cand_per_st[:4] == target_year):
+                        and cand_per_st[:4] == target_year
+                        and is_actual_flags[j] and not is_correction_flags[j]):
                     same_type_prior = candidate
                     break
-        if same_type_prior is not None:
+            if same_type_prior is not None:
+                cur_retro = retrospective_restatement is True
+                cur_sigchg = sig_chg_in_consolidation is True
+                prior_retro = _is_true(same_type_prior.get("RetroRst")) is True
+                prior_sigchg = _is_true(same_type_prior.get("SigChgInC")) is True
+                if cur_retro or prior_retro:
+                    yoy_excluded_reason = "retrospective_restatement"
+                elif cur_sigchg or prior_sigchg:
+                    yoy_excluded_reason = "significant_change_in_consolidation_scope"
+        if same_type_prior is not None and yoy_excluded_reason is None:
             prior_sales = _to_float(same_type_prior.get("Sales"))
             prior_op = _to_float(same_type_prior.get("OP"))
             if prior_sales not in (None, 0) and sales is not None:
                 yoy_sales_growth = (sales - prior_sales) / abs(prior_sales) * 100
             if prior_op not in (None, 0) and op is not None:
                 yoy_op_growth = (op - prior_op) / abs(prior_op) * 100
+            if yoy_sales_growth is not None and np_ is not None:
+                prior_np = _to_float(same_type_prior.get("NP"))
+                if prior_np is not None:
+                    is_revenue_and_profit_growth = (yoy_sales_growth > 0) and (np_ > prior_np)
 
-        is_revenue_and_profit_growth = None
-        if yoy_sales_growth is not None and np_ is not None and same_type_prior is not None:
-            prior_np = _to_float(same_type_prior.get("NP"))
-            if prior_np is not None:
-                is_revenue_and_profit_growth = (yoy_sales_growth > 0) and (np_ > prior_np)
-
+        disc_time_known = bool(disc_time)
         is_after_close = None
         if disc_date and disc_time:
             try:
@@ -125,31 +251,44 @@ def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
                 is_after_close = None
 
         events.append(EarningsEvent(
-            code=code, disc_date=disc_date, disc_time=disc_time,
+            code=code, disc_date=disc_date, disc_time=disc_time, disc_no=disc_no,
+            doc_type=doc_type, is_actual_disclosure=is_actual, is_correction=is_correction,
             cur_per_type=cur_per_type, cur_fy_end=cur_fy_end,
             sales=sales, op=op, np=np_, eps=eps,
             forecast_np_asof_prior_disclosure=forecast_np_prior,
             guidance_surprise_pct=guidance_surprise_pct,
+            guidance_surprise_basis=guidance_surprise_basis,
+            fy_progress_ratio_pct=fy_progress_ratio_pct,
             is_upward_revision=is_upward_revision,
             yoy_sales_growth_pct=yoy_sales_growth, yoy_op_growth_pct=yoy_op_growth,
             is_revenue_and_profit_growth=is_revenue_and_profit_growth,
-            is_after_market_close=is_after_close,
+            yoy_excluded_reason=yoy_excluded_reason,
+            is_after_market_close=is_after_close, disc_time_known=disc_time_known,
+            retrospective_restatement=retrospective_restatement,
+            sig_chg_in_consolidation=sig_chg_in_consolidation,
+            accounting_basis_changed=accounting_basis_changed,
         ))
     return events
 
 
 def is_op_accelerating(events: list[EarningsEvent], index: int) -> bool | None:
     """営業利益の加速(同じCurPerTypeの前回のYoY成長率より今回のYoY成長率が高いか)。
-    判定できない場合はNoneを返す(捏造しない)。
+    判定できない場合はNoneを返す(捏造しない)。訂正開示・非実績開示(業績予想のみの
+    修正発表等)は「前回」としては使わない(指示書「訂正開示と原開示の関係...の管理」
+    への対応、同じ決算期を二重に数えない)。
     """
     current = events[index]
     if current.yoy_op_growth_pct is None:
         return None
     for j in range(index - 1, -1, -1):
-        if events[j].cur_per_type == current.cur_per_type:
-            if events[j].yoy_op_growth_pct is None:
-                return None
-            return current.yoy_op_growth_pct > events[j].yoy_op_growth_pct
+        candidate = events[j]
+        if candidate.cur_per_type != current.cur_per_type:
+            continue
+        if not candidate.is_actual_disclosure or candidate.is_correction:
+            continue
+        if candidate.yoy_op_growth_pct is None:
+            return None
+        return current.yoy_op_growth_pct > candidate.yoy_op_growth_pct
     return None
 
 

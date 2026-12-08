@@ -2,61 +2,147 @@
   "fins_summary_dates": 486,
   "codes_with_fins_data": 4110,
   "total_events": 37588,
-  "eligible_events_count": 2712,
+  "eligible_events_count": 2644,
+  "eligible_events_including_corrections_count": 2715,
+  "eligible_events_corrections_excluded_count": 71,
+  "period_breakdown": {
+    "2Q": {
+      "total_disclosures": 8737,
+      "actual_disclosures": 7901,
+      "corrections": 92,
+      "guidance_surprise_available": 2563,
+      "guidance_surprise_basis_counts": {
+        "2Q_vs_2Q": 2563
+      },
+      "guidance_surprise_missing_data_insufficient": 5338,
+      "yoy_available": 2703,
+      "yoy_excluded_reasons": {
+        "significant_change_in_consolidation_scope": 1122,
+        "retrospective_restatement": 2
+      },
+      "yoy_no_prior_year": 4074
+    },
+    "3Q": {
+      "total_disclosures": 8101,
+      "actual_disclosures": 8062,
+      "corrections": 275,
+      "guidance_surprise_available": 0,
+      "guidance_surprise_basis_counts": {},
+      "guidance_surprise_missing_data_insufficient": 8062,
+      "yoy_available": 2495,
+      "yoy_excluded_reasons": {
+        "significant_change_in_consolidation_scope": 1400,
+        "retrospective_restatement": 1
+      },
+      "yoy_no_prior_year": 4166
+    },
+    "FY": {
+      "total_disclosures": 12733,
+      "actual_disclosures": 8625,
+      "corrections": 585,
+      "guidance_surprise_available": 7628,
+      "guidance_surprise_basis_counts": {
+        "FY_vs_FY": 7628
+      },
+      "guidance_surprise_missing_data_insufficient": 997,
+      "yoy_available": 2441,
+      "yoy_excluded_reasons": {
+        "significant_change_in_consolidation_scope": 1766,
+        "retrospective_restatement": 5
+      },
+      "yoy_no_prior_year": 4413
+    },
+    "1Q": {
+      "total_disclosures": 8007,
+      "actual_disclosures": 7965,
+      "corrections": 207,
+      "guidance_surprise_available": 0,
+      "guidance_surprise_basis_counts": {},
+      "guidance_surprise_missing_data_insufficient": 7965,
+      "yoy_available": 3015,
+      "yoy_excluded_reasons": {
+        "significant_change_in_consolidation_scope": 814,
+        "retrospective_restatement": 2
+      },
+      "yoy_no_prior_year": 4134
+    },
+    "4Q": {
+      "total_disclosures": 9,
+      "actual_disclosures": 9,
+      "corrections": 0,
+      "guidance_surprise_available": 0,
+      "guidance_surprise_basis_counts": {},
+      "guidance_surprise_missing_data_insufficient": 9,
+      "yoy_available": 0,
+      "yoy_excluded_reasons": {},
+      "yoy_no_prior_year": 9
+    },
+    "5Q": {
+      "total_disclosures": 1,
+      "actual_disclosures": 1,
+      "corrections": 0,
+      "guidance_surprise_available": 0,
+      "guidance_surprise_basis_counts": {},
+      "guidance_surprise_missing_data_insufficient": 1,
+      "yoy_available": 0,
+      "yoy_excluded_reasons": {},
+      "yoy_no_prior_year": 1
+    }
+  },
   "summary": {
     "all": {
-      "n": 2712,
-      "avg_return_pct_1_session": -0.23443770573358905,
-      "avg_return_pct_3_sessions": -0.42189216996904694,
-      "avg_return_pct_5_sessions": -0.3131401853451186
+      "n": 2644,
+      "avg_return_pct_1_session": -0.24654960019836966,
+      "avg_return_pct_3_sessions": -0.3884597829435734,
+      "avg_return_pct_5_sessions": -0.3066506177744932
     },
     "positive_guidance_surprise": {
-      "n": 423,
-      "avg_return_pct_1_session": -0.2041982106175687,
-      "avg_return_pct_3_sessions": -0.35393104385040647,
-      "avg_return_pct_5_sessions": -0.41862207374093563
+      "n": 357,
+      "avg_return_pct_1_session": -0.44197917180914587,
+      "avg_return_pct_3_sessions": -0.41128753571744303,
+      "avg_return_pct_5_sessions": -0.43845502829954575
     },
     "negative_or_zero_guidance_surprise": {
-      "n": 821,
-      "avg_return_pct_1_session": -0.26111888794513466,
-      "avg_return_pct_3_sessions": -0.49896598776967155,
-      "avg_return_pct_5_sessions": -0.5944598831829738
+      "n": 198,
+      "avg_return_pct_1_session": -0.6474512030661851,
+      "avg_return_pct_3_sessions": -0.8918710177883495,
+      "avg_return_pct_5_sessions": -0.5689783271183206
     },
     "upward_revision": {
-      "n": 171,
-      "avg_return_pct_1_session": -0.6330180001818227,
-      "avg_return_pct_3_sessions": -1.9092270151037678,
-      "avg_return_pct_5_sessions": -1.735652909255429
+      "n": 182,
+      "avg_return_pct_1_session": -0.4649342533166109,
+      "avg_return_pct_3_sessions": -1.6543664256770785,
+      "avg_return_pct_5_sessions": -1.787447735447679
     },
     "no_upward_revision": {
-      "n": 736,
-      "avg_return_pct_1_session": 0.023237220665788073,
-      "avg_return_pct_3_sessions": -0.2370245626834998,
-      "avg_return_pct_5_sessions": -0.28525158510623977
+      "n": 759,
+      "avg_return_pct_1_session": -0.017796242427247297,
+      "avg_return_pct_3_sessions": -0.15813378585187018,
+      "avg_return_pct_5_sessions": -0.3399450680385184
     },
     "revenue_and_profit_growth": {
-      "n": 582,
-      "avg_return_pct_1_session": -0.9274186579183399,
-      "avg_return_pct_3_sessions": -2.1159445288216094,
-      "avg_return_pct_5_sessions": -2.3281705024915884
+      "n": 345,
+      "avg_return_pct_1_session": -0.8867015623199649,
+      "avg_return_pct_3_sessions": -2.034028731017823,
+      "avg_return_pct_5_sessions": -2.3609812659084066
     },
     "no_revenue_and_profit_growth": {
-      "n": 512,
-      "avg_return_pct_1_session": -0.32425419014959267,
-      "avg_return_pct_3_sessions": -0.41819373100730445,
-      "avg_return_pct_5_sessions": -0.7893355548653539
+      "n": 299,
+      "avg_return_pct_1_session": -0.23456650094421677,
+      "avg_return_pct_3_sessions": -0.5545125058786765,
+      "avg_return_pct_5_sessions": -0.9616713003487308
     },
     "op_accelerating": {
-      "n": 6,
-      "avg_return_pct_1_session": 1.6710256739615295,
-      "avg_return_pct_3_sessions": 4.479266782852945,
-      "avg_return_pct_5_sessions": 7.26548992863772
+      "n": 0,
+      "avg_return_pct_1_session": null,
+      "avg_return_pct_3_sessions": null,
+      "avg_return_pct_5_sessions": null
     },
     "op_not_accelerating": {
-      "n": 30,
-      "avg_return_pct_1_session": -1.2755955758589417,
-      "avg_return_pct_3_sessions": -1.7357091758821452,
-      "avg_return_pct_5_sessions": -1.5597632634227816
+      "n": 2,
+      "avg_return_pct_1_session": 0.0,
+      "avg_return_pct_3_sessions": -8.01170387382653,
+      "avg_return_pct_5_sessions": -8.208931015914413
     }
   }
 }

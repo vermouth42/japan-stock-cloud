@@ -99,6 +99,12 @@ def _summarize_eligible_events(eligible: list[dict]) -> dict:
     平均株価反応を集計する(指示書「後から上昇銘柄だけを選んで材料を関連付け
     ることは禁止する」に従い、カテゴリは事前に定義したもののみ、結果を見てから
     新しいカテゴリを追加していない)。
+
+    第2回独立監査準備指示3章対応: `eligible`は訂正開示(is_correction=True)を
+    事前に除外した集合を渡すこと(main()側で除外する。同一決算期を二重に数える
+    ことを防ぐため)。guidance_surprise_pctは期間が一致する場合のみ算出済み
+    (strategy_a_fundamentals.build_earnings_events参照、FY実績vsFY予想・
+    2Q実績vs2Q予想のみ。1Q・3Qは常にNone=データ不足)。
     """
     with_surprise = [e for e in eligible if e["guidance_surprise_pct"] is not None]
     return {
@@ -116,6 +122,41 @@ def _summarize_eligible_events(eligible: list[dict]) -> dict:
         "op_accelerating": _summarize_group([e for e in eligible if e["is_op_accelerating"] is True]),
         "op_not_accelerating": _summarize_group([e for e in eligible if e["is_op_accelerating"] is False]),
     }
+
+
+def _period_breakdown(all_events: list[dict]) -> dict:
+    """第2回独立監査準備指示3章「期間別欠損数と有効標本数の記録」への対応。
+    CurPerType別に、総数・実績開示数・訂正数・サプライズ算出可否・前年同期比
+    除外理由を集計する(捏造しない。算出できない理由をそのまま記録する)。
+    """
+    by_period: dict[str, dict] = {}
+    for e in all_events:
+        key = e["cur_per_type"] or "unknown"
+        b = by_period.setdefault(key, {
+            "total_disclosures": 0, "actual_disclosures": 0, "corrections": 0,
+            "guidance_surprise_available": 0, "guidance_surprise_basis_counts": {},
+            "guidance_surprise_missing_data_insufficient": 0,
+            "yoy_available": 0, "yoy_excluded_reasons": {}, "yoy_no_prior_year": 0,
+        })
+        b["total_disclosures"] += 1
+        if e["is_actual_disclosure"]:
+            b["actual_disclosures"] += 1
+        if e["is_correction"]:
+            b["corrections"] += 1
+        if e["guidance_surprise_pct"] is not None:
+            b["guidance_surprise_available"] += 1
+            basis = e["guidance_surprise_basis"] or "unknown"
+            b["guidance_surprise_basis_counts"][basis] = b["guidance_surprise_basis_counts"].get(basis, 0) + 1
+        elif e["is_actual_disclosure"]:
+            b["guidance_surprise_missing_data_insufficient"] += 1
+        if e["yoy_sales_growth_pct"] is not None:
+            b["yoy_available"] += 1
+        elif e["yoy_excluded_reason"] is not None:
+            reason = e["yoy_excluded_reason"]
+            b["yoy_excluded_reasons"][reason] = b["yoy_excluded_reasons"].get(reason, 0) + 1
+        elif e["is_actual_disclosure"]:
+            b["yoy_no_prior_year"] += 1
+    return by_period
 
 
 def main(limit_codes: int | None = None) -> dict:
@@ -143,16 +184,25 @@ def main(limit_codes: int | None = None) -> dict:
             reaction = compute_price_reaction(bars, ev.disc_date, ev.disc_time) if bars else None
             all_events.append({
                 "code": code, "disc_date": ev.disc_date, "disc_time": ev.disc_time,
+                "doc_type": ev.doc_type, "is_actual_disclosure": ev.is_actual_disclosure,
+                "is_correction": ev.is_correction,
                 "cur_per_type": ev.cur_per_type,
                 "guidance_surprise_pct": ev.guidance_surprise_pct,
+                "guidance_surprise_basis": ev.guidance_surprise_basis,
+                "fy_progress_ratio_pct": ev.fy_progress_ratio_pct,
                 "is_upward_revision": ev.is_upward_revision,
                 "yoy_sales_growth_pct": ev.yoy_sales_growth_pct,
                 "yoy_op_growth_pct": ev.yoy_op_growth_pct,
                 "is_revenue_and_profit_growth": ev.is_revenue_and_profit_growth,
+                "yoy_excluded_reason": ev.yoy_excluded_reason,
                 "is_op_accelerating": saf.is_op_accelerating(events, i),
                 "is_after_market_close": ev.is_after_market_close,
+                "disc_time_known": ev.disc_time_known,
+                "retrospective_restatement": ev.retrospective_restatement,
                 "reaction": reaction,
             })
+
+    period_breakdown = _period_breakdown(all_events)
 
     print(f"codes checked: {len(codes)}, total earnings events: {len(all_events)}")
 
@@ -160,6 +210,8 @@ def main(limit_codes: int | None = None) -> dict:
     # 先読み・生存者バイアス排除ロジック、指示書6章)。
     membership = jb.build_growth_membership_by_snapshot(master_dates)
     eligible = []
+    eligible_including_corrections = []
+    corrections_excluded_count = 0
     for e in all_events:
         if e["reaction"] is None:
             continue
@@ -169,10 +221,18 @@ def main(limit_codes: int | None = None) -> dict:
         cap = jb.market_cap_jpy_at_open(bars, e["disc_date"]) if bars else None
         if cap is None or not (jb.MARKET_CAP_MIN_JPY <= cap <= jb.MARKET_CAP_MAX_JPY):
             continue
+        eligible_including_corrections.append(e)
+        # 第2回独立監査準備指示3章対応: 訂正開示は主要集計から除外する(同一決算期の
+        # 原開示と訂正の両方を別個の「新規の決算サプライズ」として二重に数えない)。
+        # 除外件数はeligible_events_corrections_excluded_countとして別途記録する。
+        if e["is_correction"]:
+            corrections_excluded_count += 1
+            continue
         eligible.append(e)
 
     summary = _summarize_eligible_events(eligible)
-    print(f"eligible events (growth + cap-band): {len(eligible)}")
+    print(f"eligible events (growth + cap-band, excl. corrections): {len(eligible)}")
+    print(f"  of which corrections excluded: {corrections_excluded_count}")
     print(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
 
     # 公開リポジトリに保存するのは集計結果のみとする(指示書「APIキー・ライセンス
@@ -181,7 +241,11 @@ def main(limit_codes: int | None = None) -> dict:
     # cache/(Git管理対象外)にのみ保存し、リポジトリにコミットする結果ファイルには
     # 集計統計のみを含める)。
     out = {"fins_summary_dates": len(fins_dates), "codes_with_fins_data": len(codes),
-           "total_events": len(all_events), "eligible_events_count": len(eligible),
+           "total_events": len(all_events),
+           "eligible_events_count": len(eligible),
+           "eligible_events_including_corrections_count": len(eligible_including_corrections),
+           "eligible_events_corrections_excluded_count": corrections_excluded_count,
+           "period_breakdown": period_breakdown,
            "summary": summary}
     (ROOT / "jquants_strategy_a_results.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
@@ -194,5 +258,10 @@ def main(limit_codes: int | None = None) -> dict:
 
 if __name__ == "__main__":
     import sys
+    # 第2回独立監査準備指示の再検証は既存キャッシュのみで行う(指示書8章
+    # 「無断の追加データ取得」禁止・監査スクリプトの既存パターン[audit_reproduce_v9.py
+    # 等]に合わせる)。ネット取得が必要になった場合は例外で明示的に停止する
+    # (黙ってフォールバックしない)。
+    jq.CACHE_ONLY_MODE = True
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else None
     main(limit_codes=limit)
