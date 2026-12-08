@@ -2,6 +2,24 @@
 
 ## 2026-12-08(Ver.9.0開発続行指示、残存する監査修正の完了・検証ブランチaudit-fix-v9)
 
+### D78. valuation_by_dateログ行がdaily_datesに混入する不具合を発見・修正
+`jquants_backtest_build.load_progress_dates()`の`non_daily_kinds`除外リストに
+`"valuation_by_date"`(D74で新設したkind)を加えていなかったため、valuationの
+取得範囲がbars/dailyより先(2026-09-15まで)に進んだ結果、「valuationのみ
+取得済み・bars/daily未取得」の日付までdaily_datesに混入し、
+`build_bars_by_code`が`CacheOnlyMiss`で全体を停止させる不具合があった。
+`non_daily_kinds`に追加して修正した(回帰テスト1件追加)。自己発見・自己修正。
+
+### D77. valuation取得範囲がbars/dailyより狭い日付でのCacheOnlyMissを許容
+`build_market_cap_by_code_from_valuation`は`daily_dates`(bars/daily取得済み
+日付)全件についてvaluationキャッシュを読もうとするが、bars/dailyとvaluationは
+別時点で一括取得したため、無料プランのローリングウィンドウの前進により
+bars/daily側がvaluationより古い日付(2024-09-13等)を含んでいた。この日付で
+`CacheOnlyMiss`が発生し全体が停止する不具合があった。該当日をスキップし
+bars/dailyのMktCapへフォールバックする設計を徹底した(回帰テスト1件追加)。
+自己発見・自己修正。いずれもD76同様、全監査修正完了後のデータ完全性確認の
+過程で発見した(推測ではなく実行時エラーからの発見)。
+
 ### D76. 戦略Aの「財務比較期間」項目は、具体的な不具合を再現できなかった
 NEXT_ACTIONS.md・AUDIT_FIX_REPORT.mdが参照する「指示書6章」の原文(この継続
 セッションの文脈ウィンドウより前のラウンドで受領)が現在の文脈に無いため、

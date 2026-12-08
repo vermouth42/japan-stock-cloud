@@ -72,11 +72,12 @@ test_same_open_gap_settlement_cash_not_available_for_same_day_new_order_sizing`)
 
 ## 5. B3実データでの影響(一例)
 
-全修正適用後(`dd_release_policy="none"`含む)のB3で、112件の適格シグナルの
-うち、本ラウンドの3修正に直接起因する見送りは「買付上限価格超過」4件・
-「コスト込み予算で0株に切り下げ」2件だった(残りの差分は主にDD停止の自動解除
-廃止に起因する。BUG_IMPACT_DECOMPOSITION_REPORT.md参照)。寄付き発注監査
-単独の影響としては小さいが、他のブレイクアウト変種(B1/B2/B6/B7等、より
-頻繁にギャップアップを伴う)では影響がより大きい可能性があり、個別の影響量は
-BUG_IMPACT_DECOMPOSITION_REPORT.mdの`preopen_cost_price_cap_fix_only`・
-`settlement_funds_fix_only`列を参照。
+全修正適用後(`dd_release_policy="none"`含む)のB3で、本ラウンドの3修正に
+直接起因する見送りは小さい(残りの差分は主にDD停止の自動解除廃止に起因する。
+BUG_IMPACT_DECOMPOSITION_REPORT.md参照)。寄付き発注監査単独の影響としては
+変種間で差があり、B4では`preopen_cost_price_cap_fix_only`単独で取引数が
+12→11、PFが1.091→1.348に改善する一方、B1では30→31・PF0.544→0.721に改善する
+など、必ずしも取引数を大きく減らす方向にのみ働くわけではない(個別の
+影響量はBUG_IMPACT_DECOMPOSITION_REPORT.mdの`preopen_cost_price_cap_fix_only`・
+`settlement_funds_fix_only`列の最終数値を参照。2026-12-08、株式分割調整係数
+移行等の反映後の数値に更新)。

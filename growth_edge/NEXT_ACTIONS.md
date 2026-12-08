@@ -1,24 +1,23 @@
 # NEXT_ACTIONS.md — 本人の登録・判断が必要な項目(2026-12-08、Ver.9.0開発続行指示更新)
 
-## Ver.9.0開発続行指示: 残存する監査修正(本ラウンド、進行中)
+## Ver.9.0開発続行指示: 残存する監査修正(本ラウンド、完了)
 
-37. **本ラウンドはデータ取得完了待ちのため未完了。** valuationの一括取得
-    (約487取引日)は完了した。日次ユニバース(週次→日次、約487件)の取得を
-    順次実行中(レート制限共有のため、valuation取得と同時実行していない、
-    DECISION_LOG.md D75)。完了後、以下を実施する:
-    - `audit_v9_dd_and_bug_decomposition.py`・`audit_v9_statistical_validation.py`
-      を、分割調整・valuation MktCap移行・日次ユニバースの全修正を同時に反映した
-      状態で最終再実行する。
-    - DD_POLICY_COMPARISON_REPORT.md・BUG_IMPACT_DECOMPOSITION_REPORT.md・
-      EXECUTION_RISK_VALIDATION_REPORT.md・STRATEGY_BEFORE_AFTER_COMPARISON.md・
-      RISK_STATE_AUDIT_REPORT.md・BACKTEST_V90_REPORT.md・AUDIT_FIX_REPORT.mdを
-      最終数値で更新する(中間結果(分割調整のみ反映、valuation移行前)は意図的に
-      報告書へ反映していない、複数の基準値が混在するのを避けるため)。
-    - `STATISTICAL_VALIDATION_REPORT.md`(新設)を作成し、信頼区間・ブロック
-      ブートストラップ・モンテカルロ・利益集中度の結果を記載する。
-    - 全監査項目を修正済み・検証済み・データ不足・未着手に分類する(まだ単一の
-      一覧として整理していない)。
-    - 回帰テスト全件(現在196件)を再実行し、最終コミットを行う。
+37. **本ラウンドは完了した。** valuation一括取得(488取引日)・日次ユニバース
+    取得(488件)の両方が完了し、全8変種の最終再検証(`audit_v9_dd_and_bug_
+    decomposition.py`・`audit_v9_statistical_validation.py`、株式分割調整・
+    valuation MktCap・日次ユニバースを全て反映)を実施した。**valuation MktCap
+    移行・日次ユニバース化そのものの単独効果は、株式分割調整後の中間結果と
+    比較してゼロだった**(trade_count・PFとも完全一致、DECISION_LOG.md参照)。
+    データ取得完了後、2件の新たなキャッシュ不整合(valuation取得範囲が
+    bars/daily取得範囲より狭い日付でのCacheOnlyMiss、valuation_by_dateログ行の
+    daily_dates除外漏れ)を自己発見・修正した(回帰テスト2件追加、198件全件
+    green)。DD_POLICY_COMPARISON_REPORT.md・BUG_IMPACT_DECOMPOSITION_REPORT.md・
+    EXECUTION_RISK_VALIDATION_REPORT.md・STRATEGY_BEFORE_AFTER_COMPARISON.md・
+    RISK_STATE_AUDIT_REPORT.md・BACKTEST_V90_REPORT.md・AUDIT_FIX_REPORT.mdを
+    最終数値で更新した。`STATISTICAL_VALIDATION_REPORT.md`(新設)を作成した。
+    全監査項目を修正済み・検証済み・データ不足・未着手に分類した
+    (AUDIT_FIX_REPORT.md「監査項目の最終分類」節)。**結論(全8変種不採用)は
+    変わらない。**
 38. **ページネーション未対応を修正した**(D71、完了)。既存キャッシュには影響なし
     (遡及修正不要)だったことを確認済み。
 39. **株式分割・併合の公式調整係数(AdjFactor)移行を完了した**(D72、完了)。
@@ -60,11 +59,14 @@
     (J-Quants分足アドオンの契約是非は本人判断、既存PAID_DATA_EVALUATION.md参照、
     無断課金は行っていない)。
 34. **B4c(VCP+20日高値)を追加検証の最優先候補とした(指示書の明示的な指定、
-    パラメータ変更・採用基準の緩和は行っていない)。** 全修正後も8変種中最も
-    PF(1.362)・実現RR(2.554)・最大DD(4.94%)の組み合わせが良好だが、取引数
-    23件は300件目標に遠く及ばず不採用のまま(STRATEGY_BEFORE_AFTER_COMPARISON.md)。
-35. 以下は次ラウンドへの引き継ぎ(旧項目29、未着手、AUDIT_FIX_REPORT.md
-    「未修正・未着手」節に詳細): 株式分割の公式データへの移行、valuation
+    パラメータ変更・採用基準の緩和は行っていない)。** 最終再検証後も8変種中
+    唯一最大DD(9.99%)が採用基準を満たし、PF(1.172)も最良だが、取引数25件は
+    300件目標に遠く及ばず不採用のまま(STRATEGY_BEFORE_AFTER_COMPARISON.md)。
+    統計再検証の結果、PF信頼区間の下限(0.343)はPF1を下回ることが判明した
+    (STATISTICAL_VALIDATION_REPORT.md)。**B4(VCP単独)は上位1取引が総利益の
+    96.8%を占めることが判明し、優先研究候補から除外した。**
+35. (旧項目、本ラウンドで全て完了。AUDIT_FIX_REPORT.md「監査項目の最終分類」
+    節参照): 株式分割の公式データへの移行、valuation
     エンドポイントへのMktCap移行(提供終了予定日2026-12-28、期限に注意)、
     ページネーション・市場区分の検証、Pine/Python不一致の修正、戦略Aの財務
     比較期間修正、統計再計算(信頼区間・クラスタブートストラップ・多重検定補正・
