@@ -66,6 +66,16 @@ def _is_actual_financial_statement(doc_type: str | None) -> bool:
     return bool(doc_type) and doc_type.startswith(_ACTUAL_DOCTYPE_PREFIXES)
 
 
+def _is_strictly_earlier_batch(candidate_disc_date: str, candidate_disc_time: str,
+                                current_disc_date: str, current_disc_time: str) -> bool:
+    """指示書6章「同時刻開示を同一バッチとして処理し、厳密に以前に利用可能となった
+    予想のみを比較対象とする」。(DiscDate, DiscTime)が現在行と完全に一致する行は
+    同一バッチであり、取得順を実証できないため「以前に利用可能」とは扱わない
+    (DiscNoの大小を一切見ない)。
+    """
+    return (candidate_disc_date, candidate_disc_time) < (current_disc_date, current_disc_time)
+
+
 @dataclass
 class EarningsEvent:
     code: str
@@ -103,17 +113,20 @@ def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
     EarningsEventの列を構築する。各フィールドが計算できない場合はNoneとし、
     欠損を捏造しない。
     """
-    # Ver.9.1エンジン再設計・第2回独立監査対応指示「同時刻開示の番号順を替えると
-    # 結果が変わる」反例への対応。DiscNoは同一対象期間・同一DiscDate/DiscTime内で
-    # 開示の先後を一意に決める唯一の信頼できるフィールドである(実データでは常に
-    # 同一桁数[14桁]の数値文字列で欠損も無い、確認日2026-12-09、全37,991行を
-    # 走査して確認)。DiscNoが欠損する想定外の入力(本番データでは発生しないが、
-    # 人工データ・将来のデータ形式変更では発生しうる)では、開示の先後を決める
-    # 信頼できる根拠が無いため、本関数は「不明な順序」を捏造せず、そのまま
-    # Pythonの安定ソート(入力順を保持)に委ねる。この場合の結果は呼び出し元の
-    # 入力順序に依存しうることを明示する(DECISION_LOG.md・
-    # SECOND_AUDIT_REMEDIATION_REPORT.md「未解決項目」参照。実データでは発生
-    # しないため、本ラウンドでは意味のある代替タイブレークを導入しない)。
+    # Ver.9.1.1第3回独立監査前・必須検収指示6章対応。第2回独立監査の反例「同時刻
+    # 開示のDiscNo(番号)を替えるとサプライズ判定が変わる」に対し、Ver.9.1は
+    # コメント追加のみで実質的な修正を行っておらず、指示書6章は「DiscNoの欠損有無に
+    # 関係なく、同時刻開示の番号順を情報取得順として使用しない。同時刻開示を同一
+    # バッチとして処理し、厳密に以前に利用可能となった予想のみを比較対象とする。
+    # 該当する予想がなければ算定不能とする」ことを明示的に要求した。
+    #
+    # 本関数の並べ替え自体(sorted_rows)は、列挙順を決定的にするためDiscNoを
+    # 第3キーとして引き続き使うが、**「直前に利用可能だった予想・実績」を探す
+    # 各後方探索ループでは、DiscNoの大小を一切見ない**。(disc_date, disc_time)が
+    # 現在行と完全に一致する行(=同一バッチ、取得順の実証的な根拠が無い)は
+    # 「厳密に以前に利用可能」とは扱わず、スキップする(_is_strictly_earlier_batch
+    # 参照)。該当する行が1件も無い場合、予想・前年同期は取得不能(None)のままで、
+    # サプライズ・前年同期比は算定不能となる(捏造しない)。
     sorted_rows = sorted(
         rows, key=lambda r: (r.get("DiscDate") or "", r.get("DiscTime") or "", r.get("DiscNo") or ""))
 
@@ -170,6 +183,9 @@ def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
         forecast_np_2q_prior = None    # 半期予想(FNP2Q)
         for j in range(i - 1, -1, -1):
             cand = sorted_rows[j]
+            if not _is_strictly_earlier_batch(cand.get("DiscDate") or "", cand.get("DiscTime") or "",
+                                               disc_date, disc_time):
+                continue  # 同一バッチ(同一DiscDate/DiscTime)は「以前に利用可能」ではない(指示書6章)
             if cand.get("CurFYEn") != cur_fy_end:
                 continue
             if forecast_np_prior is None:
@@ -223,6 +239,9 @@ def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
             target_year = str(int(cur_year) - 1)
             for j in range(i - 1, -1, -1):
                 candidate = sorted_rows[j]
+                if not _is_strictly_earlier_batch(candidate.get("DiscDate") or "", candidate.get("DiscTime") or "",
+                                                   disc_date, disc_time):
+                    continue  # 同一バッチは「以前に利用可能」ではない(指示書6章)
                 cand_per_st = candidate.get("CurPerSt") or ""
                 if (candidate.get("CurPerType") == cur_per_type
                         and cand_per_st[:4] == target_year
@@ -293,6 +312,9 @@ def is_op_accelerating(events: list[EarningsEvent], index: int) -> bool | None:
         return None
     for j in range(index - 1, -1, -1):
         candidate = events[j]
+        if not _is_strictly_earlier_batch(candidate.disc_date, candidate.disc_time,
+                                           current.disc_date, current.disc_time):
+            continue  # 同一バッチは「以前に利用可能」ではない(指示書6章)
         if candidate.cur_per_type != current.cur_per_type:
             continue
         if not candidate.is_actual_disclosure or candidate.is_correction:

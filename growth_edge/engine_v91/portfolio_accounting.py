@@ -38,6 +38,7 @@ class Trade:
     r_multiple: float | None = None
     fees_jpy: float = 0.0
     atr_at_entry: float | None = None
+    isolated_reason: str | None = None  # 企業行動種別不明等で正式指標から隔離した理由(指示書4章)
 
 
 def calendar_days_held(entry_date: str, exit_date: str) -> int:

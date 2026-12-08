@@ -104,6 +104,47 @@ class GuidanceSurpriseTests(unittest.TestCase):
         self.assertAlmostEqual(events[2].guidance_surprise_pct, 20.0, places=4)  # (12M-10M)/10M*100
 
 
+class DiscNoTieBreakIndependenceTests(unittest.TestCase):
+    """Ver.9.1.1第3回独立監査前・必須検収指示2章反例⑦の回帰試験: 「同時刻開示のDiscNo
+    変更でサプライズ判定が変化しない」。FY予想とFY実績が全く同じ(DiscDate, DiscTime)
+    で開示された場合(同一バッチ)、DiscNoの大小をどちらに振っても、予想は「以前に
+    利用可能」とは扱わず、サプライズは常にNone(算定不能)でなければならない。
+    """
+
+    def test_same_timestamp_disclosures_never_produce_a_surprise_regardless_of_discno_order(self):
+        forecast_row = make_row("2025-11-10", "15:00:00", "FY", "2025-01-01", "2025-12-31",
+                                 None, None, None, 10_000_000, non_actual=True,
+                                 doc_type="EarnForecastRevision")
+        actual_row = make_row("2025-11-10", "15:00:00", "FY", "2025-01-01", "2025-12-31",
+                               500, 80, 12_000_000, 11_000_000)
+
+        forecast_row["DiscNo"] = "00000000000001"
+        actual_row["DiscNo"] = "00000000000002"
+        events_forecast_first = saf.build_earnings_events("TEST", [forecast_row, actual_row])
+        actual_event_a = [e for e in events_forecast_first if e.is_actual_disclosure][0]
+        self.assertIsNone(actual_event_a.guidance_surprise_pct)
+        self.assertIsNone(actual_event_a.guidance_surprise_basis)
+
+        forecast_row["DiscNo"] = "00000000000002"
+        actual_row["DiscNo"] = "00000000000001"
+        events_actual_first = saf.build_earnings_events("TEST", [forecast_row, actual_row])
+        actual_event_b = [e for e in events_actual_first if e.is_actual_disclosure][0]
+        self.assertIsNone(actual_event_b.guidance_surprise_pct)
+        self.assertIsNone(actual_event_b.guidance_surprise_basis)
+
+    def test_strictly_earlier_timestamp_forecast_still_produces_a_surprise(self):
+        # 同一バッチ除外が過剰でないことの確認: タイムスタンプが厳密に先行する予想は、
+        # DiscNoの値に関係なく通常どおり比較対象になる。
+        forecast_row = make_row("2025-05-10", "09:00:00", "FY", "2025-01-01", "2025-12-31",
+                                 None, None, None, 10_000_000, non_actual=True,
+                                 doc_type="EarnForecastRevision", disc_no="00000000000099")
+        actual_row = make_row("2025-11-10", "15:00:00", "FY", "2025-01-01", "2025-12-31",
+                               500, 80, 12_000_000, 11_000_000, disc_no="00000000000001")
+        events = saf.build_earnings_events("TEST", [forecast_row, actual_row])
+        actual_event = [e for e in events if e.is_actual_disclosure][0]
+        self.assertAlmostEqual(actual_event.guidance_surprise_pct, 20.0, places=4)
+
+
 class UpwardRevisionTests(unittest.TestCase):
     def test_detects_upward_revision_within_same_fiscal_year(self):
         rows = [

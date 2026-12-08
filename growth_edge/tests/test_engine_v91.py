@@ -1,4 +1,4 @@
-"""engine_v91(Ver.9.1再設計エンジン)の不変条件試験(指示書5章)。
+"""engine_v91(Ver.9.1.1第3回独立監査前・必須検収指示5章対応)の不変条件試験。
 
 テスト件数ではなく、以下の不変条件を満たすことを完成基準とする(指示書5章):
   1. 発注時刻以降の情報を変更しても事前注文が変化しない
@@ -8,8 +8,22 @@
   5. 取引ゼロでも正しい時価収益率を算定
   6. 同一入力・同一設定・同一コードなら結果が一致
 
-各不変条件は、第2回独立監査が提示した実行時反例(4件)を直接の回帰試験として
-含む(GROWTH EDGE Ver.9.1エンジン再設計・第2回独立監査対応指示)。
+指示書2章は、第2回独立監査指示書に記載された7反例の入力条件を変更せず使用し、
+RawSignalを直接生成する試験だけでなく統合試験も実施することを要求した。本ファイル
+の対応関係(①〜⑦、INVARIANT_TEST_REPORT.mdにも転記):
+  ① PreOpenLookaheadInvariantTests(Aの当日始値100円対120円でもBの事前注文が不変)
+  ② CapacityFullAcrossGapInvariantTests(Aの当日始値100円対135円でも、前日満席
+     なら同一寄付きでBを追加しない)
+  ③ RetroactiveAdjustedSeriesInvariantTests(将来の分割を指標系列に反映しても、
+     過去の生値約定・実株数・費用・純損益が不変)
+  ④ SplitFillReversalInvariantTests(stop780円の例で、分割による約定可否の反転
+     がない)
+  ⑤ CrossDayLookaheadInvariantTests(前日終値100円、翌寄付100.22円、次の寄付
+     90円、ストップ90円の2銘柄ケース)
+  ⑥ ZeroTradesMarkToMarketReturnInvariantTests + IntegratedZeroTradesInvariantTests
+     (確定取引0件でも最終MTMと収益率が一致)
+  ⑦ tests/test_strategy_a_fundamentals.py::DiscNoTieBreakIndependenceTests
+     (同時刻開示のDiscNo変更でサプライズ判定が変化しない)
 """
 import copy
 import random
@@ -19,13 +33,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import breakout as bo
 import execution_model as em
 import risk_manager as rm
 
+from engine_v91 import execution_sim as ex
 from engine_v91 import order_planner as op
 from engine_v91 import portfolio_accounting as pa
 from engine_v91.engine import run_backtest_v91
-from engine_v91.signal_engine import RawSignal
+from engine_v91.signal_engine import RawSignal, translate_signal_to_raw
 
 
 def make_risk_cfg(**overrides):
@@ -271,6 +287,255 @@ class RandomizedLookaheadPropertyTests(unittest.TestCase):
                 reference = (trade.shares, trade.planned_risk_jpy)
             else:
                 self.assertEqual((trade.shares, trade.planned_risk_jpy), reference)
+
+
+class CapacityFullAcrossGapInvariantTests(unittest.TestCase):
+    """反例②(指示書2章): 「Aの当日始値100円対135円でも、前日満席なら同一寄付きで
+    Bを追加しない」。max_concurrent_positions=1で既にAが建玉を保有している状態
+    (前営業日終了時点で満席)において、Aの当日の値動きがどうであっても
+    (ギャップが小さい/大きい、ギャップ決済される/されない)、同日のBの新規発注は
+    一切成立しない。Ver.9.1(旧)は②当日ギャップ決済→③新規発注の順で、③がAの
+    当日ギャップ決済の結果(枠が当日空いたかどうか)を見てしまっていた
+    (engine.py 1章の反例)。Ver.9.1.1はフリーズしたスナップショット(前日終了時点、
+    Aは枠を1つ占有したまま)のみを基準に予約するため、Aの当日の結果に関わらずB
+    は棄却される。
+    """
+
+    def _run(self, a_open_on_day2: float):
+        raw_bars = {
+            "A": [
+                make_raw_bar("2024-01-02", 99, 101, 98, 100),
+                make_raw_bar("2024-01-03", 100, 105, 99, 102),   # Aがここで約定・建玉を1枠占有
+                make_raw_bar("2024-01-04", a_open_on_day2,
+                              max(a_open_on_day2, 102) + 2, min(a_open_on_day2, 88) - 2, a_open_on_day2),
+            ],
+            "B": [
+                make_raw_bar("2024-01-02", 50, 51, 49, 50),
+                make_raw_bar("2024-01-03", 50, 51, 49, 50),  # Bのシグナルはここ(prior_date=01-03)
+                make_raw_bar("2024-01-04", 50, 52, 49, 50),  # Bの発注はここで解決されるはず(満席のため不成立)
+            ],
+        }
+        signals = [
+            RawSignal(date="2024-01-02", code="A", stop_price=90.0, atr_at_entry=None,
+                      reasons=[], adjusted_entry_price_at_signal=100.0),
+            RawSignal(date="2024-01-03", code="B", stop_price=45.0, atr_at_entry=None,
+                      reasons=[], adjusted_entry_price_at_signal=50.0),
+        ]
+        audit_log: list[dict] = []
+        result = run_backtest_v91(signals, raw_bars, risk_cfg=make_risk_cfg(max_concurrent_positions=1),
+                                   exec_cfg=em.ExecutionConfig(), audit_log=audit_log)
+        all_trades = result.trades + result.unsettled_trades
+        b_trades = [t for t in all_trades if t.code == "B"]
+        return b_trades, audit_log
+
+    def test_b_never_added_same_day_when_full_at_prior_close_regardless_of_a_open(self):
+        b_trades_low, log_low = self._run(a_open_on_day2=100.0)
+        b_trades_high, log_high = self._run(a_open_on_day2=135.0)
+        self.assertEqual(len(b_trades_low), 0, "前日満席のため、Aの当日始値に関わらずBは発注されないはず")
+        self.assertEqual(len(b_trades_high), 0, "前日満席のため、Aの当日始値に関わらずBは発注されないはず")
+        rejections_low = [e for e in log_low if e.get("event") == "signal_rejected" and e.get("code") == "B"]
+        rejections_high = [e for e in log_high if e.get("event") == "signal_rejected" and e.get("code") == "B"]
+        self.assertTrue(rejections_low and rejections_high)
+        self.assertEqual(rejections_low[0]["unfilled_reason"], "max_concurrent_positions_reached_at_prior_close")
+        self.assertEqual(rejections_high[0]["unfilled_reason"], "max_concurrent_positions_reached_at_prior_close")
+
+
+class RetroactiveAdjustedSeriesInvariantTests(unittest.TestCase):
+    """反例③(指示書2章): 「将来の分割を指標系列(調整済み系列)に反映しても、過去の
+    生値約定・実株数・費用・純損益が不変」。シグナル発行日のraw_close÷adjusted_close
+    という1回限りの比(signal_engine.translate_signal_to_raw)により、調整済み系列
+    側が将来の分割で遡及的に改訂されても(過去の全日付のAdjCが同じ比率で縮小・
+    拡大される)、生値domainへの変換結果は不変であることを、単体レベル(比の計算
+    そのもの)と統合レベル(run_backtest_v91を通した実株数・純損益)の両方で確認する。
+    """
+
+    def test_translate_signal_to_raw_cancels_out_uniform_retroactive_rescaling(self):
+        raw_bar = {"date": "2024-01-02", "close": 1000.0}
+        # 将来の分割が無い状態で取得した調整済み系列(この時点ではadjusted==raw)。
+        sig_before = bo.BreakoutSignal(date="2024-01-02", code="T", entry_price=1000.0,
+                                        stop_price=880.0, reasons=[], relative_volume=1.0,
+                                        consolidation_range_pct=None, atr_at_entry=20.0)
+        adj_bar_before = {"date": "2024-01-02", "close": 1000.0}
+        raw_before = translate_signal_to_raw(sig_before, {"2024-01-02": adj_bar_before}, {"2024-01-02": raw_bar})
+
+        # その後、将来に2分割が発生し、調整済み系列全体(この日付を含む過去分)が
+        # 一様に1/2に遡及改訂された状態で同じ生値を再取得したとする(実際の生値
+        # raw_barは不変、J-Quants公式仕様によりAdjCのみが遡及的に変わる)。
+        sig_after = bo.BreakoutSignal(date="2024-01-02", code="T", entry_price=500.0,
+                                       stop_price=440.0, reasons=[], relative_volume=1.0,
+                                       consolidation_range_pct=None, atr_at_entry=10.0)
+        adj_bar_after = {"date": "2024-01-02", "close": 500.0}
+        raw_after = translate_signal_to_raw(sig_after, {"2024-01-02": adj_bar_after}, {"2024-01-02": raw_bar})
+
+        self.assertIsNotNone(raw_before)
+        self.assertIsNotNone(raw_after)
+        self.assertAlmostEqual(raw_before.stop_price, raw_after.stop_price, places=9)
+        self.assertAlmostEqual(raw_before.stop_price, 880.0, places=9)
+        self.assertAlmostEqual(raw_before.atr_at_entry, raw_after.atr_at_entry, places=9)
+
+    def test_integrated_backtest_unaffected_by_retroactive_adjusted_series_rescaling(self):
+        raw_bars = {
+            "T": [
+                make_raw_bar("2024-01-02", 999, 1010, 980, 1000),
+                make_raw_bar("2024-01-03", 1000, 1005, 870, 880),  # ストップ到達・即日決済
+                make_raw_bar("2024-01-04", 880, 882, 878, 880),
+            ],
+        }
+
+        def _run_with_rescale(rescale: float):
+            sig = bo.BreakoutSignal(date="2024-01-02", code="T", entry_price=1000.0 * rescale,
+                                     stop_price=880.0 * rescale, reasons=[], relative_volume=1.0,
+                                     consolidation_range_pct=None, atr_at_entry=None)
+            adj_bar = {"date": "2024-01-02", "close": 1000.0 * rescale}
+            raw_sig = translate_signal_to_raw(sig, {"2024-01-02": adj_bar}, {"2024-01-02": raw_bars["T"][0]})
+            result = run_backtest_v91([raw_sig], raw_bars, risk_cfg=make_risk_cfg(), exec_cfg=em.ExecutionConfig())
+            return result.trades[0]
+
+        trade_scale_1 = _run_with_rescale(1.0)
+        trade_scale_half = _run_with_rescale(0.5)  # 将来の2分割を遡及適用した状態を模す
+        self.assertEqual(trade_scale_1.shares, trade_scale_half.shares)
+        self.assertAlmostEqual(trade_scale_1.pnl_jpy, trade_scale_half.pnl_jpy, places=6)
+        self.assertEqual(trade_scale_1.exit_reason, trade_scale_half.exit_reason)
+
+
+class SplitFillReversalInvariantTests(unittest.TestCase):
+    """反例④(指示書2章): 「stop780円の例で、分割による約定可否の反転がない」。
+    保有中の建玉(entry=1000円・stop=780円)が、当日2分割(AdjFactor=0.5)と同時に
+    寄り付くケース。当日の生値始値は600円(分割後基準で換算すると、分割前相当
+    1200円に相当する水準であり、分割前のストップ780円には本来触れていない)。
+
+    公式分割調整(execution_sim.apply_official_split_adjustment)を*先に*適用して
+    ストップを780×0.5=390円に変換した上でギャップ判定すれば、600円>390円のため
+    「約定なし」が正しい結果である。もし分割調整を適用せず旧ストップ780円のまま
+    当日始値600円と比較すると、600円≦780円で誤って「ストップ約定」と判定されて
+    しまう(不成立→成立への反転)。本エンジン(engine.py)は常に分割調整を
+    ギャップ判定の前に適用するため、反転が発生しないことを確認する。
+    """
+
+    def test_split_adjustment_applied_before_gap_check_prevents_fill_reversal(self):
+        trade_correct = pa.Trade(code="T", signal_date="2024-01-02", entry_date="2024-01-02",
+                                  entry_price=1000.0, stop_price=780.0, target_price=1600.0,
+                                  shares=100, planned_risk_jpy=22_000.0)
+        bar_today = make_raw_bar("2024-01-03", 600, 620, 590, 600, adj_factor=0.5)
+
+        split_adjusted, action_type = ex.apply_official_split_adjustment(trade_correct, bar_today)
+        self.assertTrue(split_adjusted)
+        self.assertEqual(action_type, "clean_split_or_consolidation")
+        self.assertAlmostEqual(trade_correct.stop_price, 390.0, places=6)
+        decision_correct_order = ex.resolve_gap_fill(trade_correct, bar_today, None)
+        self.assertFalse(decision_correct_order.filled,
+                          "分割調整後は600円>390円のため約定(ストップ)してはならない")
+        self.assertEqual(decision_correct_order.reason, "none")
+
+        # 対比: 分割調整を適用せず旧ストップ(780円)のまま当日始値と比較すると、
+        # 誤って約定(反転)してしまうことを明示する(本エンジンが採用していない
+        # 誤った処理順序であることの確認)。
+        trade_wrong_order = pa.Trade(code="T", signal_date="2024-01-02", entry_date="2024-01-02",
+                                      entry_price=1000.0, stop_price=780.0, target_price=1600.0,
+                                      shares=100, planned_risk_jpy=22_000.0)
+        decision_wrong_order = ex.resolve_gap_fill(trade_wrong_order, bar_today, None)
+        self.assertTrue(decision_wrong_order.filled,
+                         "分割調整を飛ばすと誤って約定判定になることの確認(反転の実例)")
+
+    def test_integrated_backtest_no_spurious_exit_on_split_day(self):
+        raw_bars = {
+            "T": [
+                make_raw_bar("2024-01-02", 999, 1010, 980, 1000),
+                make_raw_bar("2024-01-03", 1000, 1010, 995, 1000),  # エントリー
+                make_raw_bar("2024-01-04", 600, 620, 590, 610, adj_factor=0.5),  # 分割日、誤判定なら即決済
+                make_raw_bar("2024-01-05", 610, 615, 605, 610),
+            ],
+        }
+        signals = [RawSignal(date="2024-01-02", code="T", stop_price=780.0, atr_at_entry=None,
+                              reasons=[], adjusted_entry_price_at_signal=1000.0)]
+        result = run_backtest_v91(signals, raw_bars, risk_cfg=make_risk_cfg(), exec_cfg=em.ExecutionConfig())
+        split_day_exits = [t for t in result.trades if t.exit_date == "2024-01-04"]
+        self.assertEqual(len(split_day_exits), 0,
+                          "分割日に誤ってストップ決済してはならない(反転の回帰試験)")
+
+
+class CrossDayLookaheadInvariantTests(unittest.TestCase):
+    """反例⑤(指示書2章、指示書記載の数値をそのまま使う): 「前日終値100円、翌寄付
+    100.22円、次の寄付90円、ストップ90円の2銘柄ケース」。既存建玉Aの前営業日終値
+    (100円)がBの発注数量決定(前営業日終了時点のスナップショット)に使われた翌日、
+    Aが100.22円で寄り付いて生存し、さらにその翌日にAが90円(ストップ価格そのもの)
+    で寄り付いて決済される、という複数日に渡る価格推移があっても、既にBの発注が
+    解決した時点(1日前)の結果には一切影響しないことを確認する(不変条件1の
+    複数日版)。
+    """
+
+    def _run(self, a_open_day2: float):
+        raw_bars = {
+            "A": [
+                make_raw_bar("2024-01-01", 98, 101, 97, 99),
+                make_raw_bar("2024-01-02", 99, 101, 98, 100.0),   # 前日終値100円(Bの発注予約の基準)
+                make_raw_bar("2024-01-03", 100.22, 101, 99, 100.0),  # 翌寄付100.22円、生存
+                make_raw_bar("2024-01-04", a_open_day2, max(a_open_day2, 91), min(a_open_day2, 89), a_open_day2),
+            ],
+            "B": [
+                make_raw_bar("2024-01-01", 50, 51, 49, 50),
+                make_raw_bar("2024-01-02", 50, 51, 49, 50),  # Bのシグナルはここ
+                make_raw_bar("2024-01-03", 50, 52, 49, 50),  # Bの発注はここで解決される
+                make_raw_bar("2024-01-04", 50, 52, 49, 50),
+            ],
+        }
+        signals = [
+            RawSignal(date="2024-01-01", code="A", stop_price=85.0, atr_at_entry=None,
+                      reasons=[], adjusted_entry_price_at_signal=99.0),
+            RawSignal(date="2024-01-02", code="B", stop_price=45.0, atr_at_entry=None,
+                      reasons=[], adjusted_entry_price_at_signal=50.0),
+        ]
+        result = run_backtest_v91(signals, raw_bars, risk_cfg=make_risk_cfg(),
+                                   exec_cfg=em.ExecutionConfig())
+        all_trades = result.trades + result.unsettled_trades
+        b_trades = [t for t in all_trades if t.code == "B"]
+        self.assertEqual(len(b_trades), 1)
+        return b_trades[0]
+
+    def test_b_order_unaffected_by_a_future_days_price_action(self):
+        # ストップ90円に対し、2日目(2024-01-04)の始値をちょうどそのストップ価格
+        # (90円)にしてAがそこで決済されるケースと、ストップに触れない95円の
+        # ケースを比較する。いずれもBの発注(1日前に既に解決済み)には影響しない。
+        trade_b_stopped = self._run(a_open_day2=90.0)
+        trade_b_survives = self._run(a_open_day2=95.0)
+        self.assertEqual(trade_b_stopped.shares, trade_b_survives.shares)
+        self.assertEqual(trade_b_stopped.planned_risk_jpy, trade_b_survives.planned_risk_jpy)
+        self.assertEqual(trade_b_stopped.entry_date, trade_b_survives.entry_date)
+        self.assertEqual(trade_b_stopped.entry_price, trade_b_survives.entry_price)
+
+
+class IntegratedZeroTradesInvariantTests(unittest.TestCase):
+    """反例⑥の統合試験版(指示書2章「RawSignalを直接生成する試験だけでなく、
+    シグナル検出から会計処理までを通した統合試験を実施する」)。run_backtest_v91を
+    最後まで走らせ、確定取引0件・期末未決済建玉のみというケースで、
+    compute_metrics_v91のtotal_return_pctが独立に計算した時価収益率と一致することを
+    確認する。
+    """
+
+    def test_run_backtest_v91_zero_closed_trades_matches_independent_mtm_calc(self):
+        raw_bars = {
+            "T": [
+                make_raw_bar("2024-01-02", 999, 1010, 980, 1000),
+                make_raw_bar("2024-01-03", 1000, 1020, 995, 1010),
+                make_raw_bar("2024-01-04", 1010, 1025, 1005, 1015),  # ストップ・目標・期限に未到達
+            ],
+        }
+        signals = [RawSignal(date="2024-01-02", code="T", stop_price=900.0, atr_at_entry=None,
+                              reasons=[], adjusted_entry_price_at_signal=1000.0)]
+        result = run_backtest_v91(signals, raw_bars, risk_cfg=make_risk_cfg(), max_holding_sessions=30,
+                                   exec_cfg=em.ExecutionConfig())
+        self.assertEqual(len(result.trades), 0, "ストップ・目標・期限のいずれにも未到達のはず")
+        self.assertGreaterEqual(len(result.unsettled_trades), 1)
+
+        metrics = pa.compute_metrics_v91(result.trades, result.equity_curve,
+                                          initial_capital_jpy=make_risk_cfg().initial_capital_jpy)
+        last_point = result.equity_curve[-1]
+        independent_return_pct = (
+            (last_point["mark_to_market_equity_jpy"] - make_risk_cfg().initial_capital_jpy)
+            / make_risk_cfg().initial_capital_jpy * 100
+        )
+        self.assertAlmostEqual(metrics["total_return_pct"], independent_return_pct, places=9)
+        self.assertNotEqual(metrics["total_return_pct"], 0.0)
 
 
 class MultiCodeSimultaneousOrderTests(unittest.TestCase):

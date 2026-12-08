@@ -1,20 +1,30 @@
-"""⑥ 統計分析・報告書生成(Ver.9.1エンジン再設計指示6章対応)。
+"""⑥⑦ 統計分析・報告書生成(Ver.9.1.1第3回独立監査前・必須検収指示6章・7章対応)。
 
 第2回独立監査の指摘:「依頼の『リスク率4水準×暦期間4水準』には、取引のない日・
 発注不能・100株丸め・永久DD停止と停止後の既存建玉が必要」「信頼できる推定が
 不可能な条件はnullと理由を出力する。無理に確率を算出しない」に対応する。
 
-モンテカルロの各条件(リスク率×暦期間)は、実際のバックテストで得たR倍率列
-(trade.r_multiple、既にplanned_risk_jpyの実運用値を分母とした実現値)を再抽出し、
-risk_per_trade_pctを「シミュレーション側で指定した値」に差し替えて複利計算する
-(monte_carlo.run_monte_carlo_compoundingの既存設計、Ver.8.4)。暦期間は、実際の
-取引頻度(trades_per_month、バックテスト窓の実際の暦月数で割った値)から
-シミュレーション対象取引数に変換する。取引0件、または暦月数が算定不能
-(開始日・終了日が無い)な場合はnull+理由を返す(確率を無理に算出しない)。
+run_monte_carlo_grid()(取引単位のR倍率リサンプリング)は、指示書7章「平均取引
+頻度を固定取引回数へ変換した旧モンテカルロ方式は参考分析に限定する」により、
+**参考分析**に位置付けを変更した(正式結果ではない)。
+
+正式検証はrun_daily_block_bootstrap_grid()が行う。指示書7章「正式検証では営業日
+単位のブロック抽出から、候補・資金・発注・約定・未成立・建玉・DD停止を再生する」
+対応: 取引(trade)単位でR倍率を再抽出するのではなく、実在の営業日をブロック単位で
+復元抽出し、そのブロック列(シグナル・発注・約定・不成立・建玉・DD停止の全て)に
+沿ってengine_v91.engine.run_backtest_v91を丸ごと再実行する(date_sequence_override)。
+これにより、取引が1件も発生しない日・発注不能・100株丸め・DD停止後の既存建玉
+処理等の実際のダイナミクスが、R倍率列への単純な置き換えでは再現できない形で
+正しく再現される。暦期間(3/6/12/36か月)は、実際の営業日数(1か月≒21営業日の
+近似)に対応する営業日数へ変換し、その日数分のブロックを連結してシミュレーション
+対象の営業日列を作る(ブロックの継ぎ目でprior_date等の時点管理が実在しない日付
+遷移になる近似上の限界があることを明示する、下記run_daily_block_bootstrap_grid
+docstring参照)。
 """
 from __future__ import annotations
 
 import random
+import statistics
 from datetime import date as date_cls
 
 import monte_carlo as mc
@@ -120,9 +130,11 @@ def run_monte_carlo_grid(
     window_start_date: str | None, window_end_date: str | None,
     block_size: int = 1, n_simulations: int = 2000,
 ) -> dict[str, dict]:
-    """指示書6章「リスク率0.5/1/1.5/2%×暦期間3/6/12/36か月の16条件」対応
-    (block_size別に本関数を2回呼ぶことで合計32セル=実質16条件×2ブロック長になる、
-    STATISTICAL_VALIDATION_V91_REPORT.mdでblock_size=1/5を並べて報告する)。
+    """参考分析専用(指示書7章、正式結果ではない)。リスク率0.5/1/1.5/2%×暦期間
+    3/6/12/36か月の16条件(block_size別に本関数を2回呼ぶことで合計32セル=実質
+    16条件×2ブロック長)。取引単位のR倍率リサンプリングのため、取引が発生しない
+    日・発注不能・DD停止後の既存建玉等の日次ダイナミクスは再現しない(正式検証は
+    run_daily_block_bootstrap_grid参照)。
     """
     trades_per_month = estimate_trades_per_month(len(trades), window_start_date, window_end_date)
     out: dict[str, dict] = {}
@@ -147,4 +159,102 @@ def run_monte_carlo_grid(
                         "estimated_trades_per_month": trades_per_month,
                         "n_trades_per_sim": n_trades_per_sim,
                         "result": vars(result), "null_reason": None}
+    return out
+
+
+TRADING_DAYS_PER_MONTH_APPROX = 21  # 近似(1か月≒21営業日)。指示書7章の暦期間→営業日数変換専用。
+
+
+def build_daily_blocks(all_dates: list[str], block_size_days: int) -> list[list[str]]:
+    """実在の営業日列を、重複しない固定長の連続ブロックに分割する(指示書7章
+    「営業日単位のブロック抽出」)。最後の余り(block_size_days未満)は捨てる
+    (固定長ブロックの復元抽出という方式の定義上、半端なブロックは抽出母集団に
+    含めない)。
+    """
+    n = len(all_dates)
+    return [all_dates[i:i + block_size_days] for i in range(0, n - block_size_days + 1, block_size_days)]
+
+
+def run_daily_block_bootstrap_grid(
+    all_dates: list[str], signals, raw_bars_by_code: dict[str, list[dict]], *,
+    risk_cfg, exec_cfg, max_holding_sessions: int, reward_multiple: float | None,
+    initial_capital_jpy: float, target_capital_jpy: float,
+    block_size_days: int = 21, n_resamples: int = 100, seed: int = 11,
+) -> dict[str, dict]:
+    """指示書6章・7章の正式モンテカルロ16条件(リスク率0.5/1/1.5/2% ×
+    暦期間3/6/12/36か月)。各条件につき、risk_cfgのrisk_per_trade_pctだけを
+    その条件の値に差し替え、暦期間に対応する営業日数(TRADING_DAYS_PER_MONTH_APPROX
+    ×months、実在ブロック長の倍数に切り詰め)分だけ実在ブロックを復元抽出して
+    連結した営業日列で、engine_v91.engine.run_backtest_v91を丸ごと再実行する
+    (候補生成・発注予約・約定・不成立・建玉・DD停止の全ダイナミクスを含む)。
+
+    **近似上の限界(開示する)**: ブロックの継ぎ目では、実在しない日付遷移が発生する
+    (例: あるブロックの最終営業日の翌「日」が、別ブロックの先頭営業日になる)。
+    prior_dateベースの時点管理(前営業日終値による発注計画等)は、継ぎ目でも
+    実在するprior_dateの実在するバーを参照するため計算自体は破綻しないが、実際の
+    暦日としての連続性(週末・休場日の間隔)は保持されない。これは営業日単位の
+    ブロックブートストラップという手法に内在する近似であり、本関数はこれを隠さず
+    明示する(DECISION_LOG.md参照)。
+
+    標本数(all_datesの長さ)がblock_size_daysに対して著しく少ない場合、
+    または取引可能な候補が0件の場合は、null+理由を返す(無理に確率を算出しない)。
+    """
+    from .engine import run_backtest_v91
+    import dataclasses
+
+    # 候補銘柄数が多いデータセット(実データでは数千銘柄)で、多数回のリサンプリング
+    # ごとにbar_lookupを再構築しないための最適化(計算結果には影響しない)。
+    bar_lookup_override = {
+        code: {b["date"]: b for b in bars} for code, bars in raw_bars_by_code.items()
+    }
+    blocks = build_daily_blocks(all_dates, block_size_days)
+    out: dict[str, dict] = {}
+    if not blocks:
+        for risk_pct in RISK_LEVELS_PCT:
+            for months in HORIZON_MONTHS:
+                key = f"risk{risk_pct}pct_horizon{months}m"
+                out[key] = {"risk_per_trade_pct": risk_pct, "horizon_months": months, "result": None,
+                            "null_reason": "insufficient_trading_days_for_block_size"}
+        return out
+
+    rng = random.Random(seed)
+    for risk_pct in RISK_LEVELS_PCT:
+        trial_risk_cfg = dataclasses.replace(risk_cfg, risk_per_trade_pct=risk_pct)
+        for months in HORIZON_MONTHS:
+            key = f"risk{risk_pct}pct_horizon{months}m"
+            n_days_target = max(round(TRADING_DAYS_PER_MONTH_APPROX * months), 1)
+            n_blocks_per_sim = max(round(n_days_target / block_size_days), 1)
+            final_equities: list[float] = []
+            trade_counts: list[int] = []
+            dd_halt_days_list: list[int] = []
+            for _ in range(n_resamples):
+                resampled_dates: list[str] = []
+                for _ in range(n_blocks_per_sim):
+                    resampled_dates.extend(rng.choice(blocks))
+                result = run_backtest_v91(
+                    signals, raw_bars_by_code, risk_cfg=trial_risk_cfg, exec_cfg=exec_cfg,
+                    max_holding_sessions=max_holding_sessions, reward_multiple=reward_multiple,
+                    dd_release_policy="none", close_open_positions_at_end=True,
+                    date_sequence_override=resampled_dates, bar_lookup_override=bar_lookup_override)
+                final_equity = (result.equity_curve[-1]["mark_to_market_equity_jpy"]
+                                 if result.equity_curve else initial_capital_jpy)
+                final_equities.append(final_equity)
+                trade_counts.append(len(result.trades))
+                dd_halt_days_list.append(result.dd_halt_days)
+            n = len(final_equities)
+            prob_reach_target_pct = sum(1 for e in final_equities if e >= target_capital_jpy) / n * 100
+            out[key] = {
+                "risk_per_trade_pct": risk_pct, "horizon_months": months,
+                "method": "daily_block_bootstrap_full_engine_replay",
+                "block_size_trading_days": block_size_days, "n_blocks_per_sim": n_blocks_per_sim,
+                "n_trading_days_per_sim": n_blocks_per_sim * block_size_days,
+                "n_resamples": n, "null_reason": None,
+                "result": {
+                    "prob_reach_target_pct": prob_reach_target_pct,
+                    "median_final_equity_jpy": statistics.median(final_equities),
+                    "mean_final_equity_jpy": sum(final_equities) / n,
+                    "mean_trade_count_per_sim": sum(trade_counts) / n,
+                    "mean_dd_halt_days_per_sim": sum(dd_halt_days_list) / n,
+                },
+            }
     return out

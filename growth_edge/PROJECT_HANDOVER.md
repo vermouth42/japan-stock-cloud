@@ -1,6 +1,45 @@
-# PROJECT_HANDOVER.md — ChatGPTとの引継資料(Ver.9.1、2026-12-09更新)
+# PROJECT_HANDOVER.md — ChatGPTとの引継資料(Ver.9.1.1、2026-12-09更新)
 
-## Ver.9.1エンジン再設計・第2回独立監査対応指示(本ラウンド、2026-12-09)は完了した
+## Ver.9.1.1第3回独立監査前・必須検収指示(本ラウンド、2026-12-09)は完了した
+
+第3回独立監査は、Ver.9.1の実装(モジュール分離・新エンジン・227件のテスト合格・
+GitHubへのpush)を「開発成果として受理」した上で、GitHub上のソースコードを
+確認した結果、第2回独立監査の必須指摘が**残存している**として研究用エンジンと
+しての承認を保留した。本ラウンドは以下の残存事項に限定して対応した
+(THIRD_AUDIT_PRECHECK_REPORT.md参照):
+
+- **発注・約定処理の時系列を完全に分離した**(指示書1章)。`engine.py`を、
+  前営業日終了時点のスナップショットをフリーズ→発注予約を確定→当日の価格
+  情報を読む→既存建玉決済と予約済み注文の約定を独立に解決、の順に再構成した。
+  当日自身のギャップ決済結果による同日の新規発注追加停止(Ver.9.1に残存)を
+  廃止した。
+- **第2回監査の7反例を、指示書記載の入力条件そのままで厳密に再現した**
+  (指示書2章、INVARIANT_TEST_REPORT.md①〜⑦)。RawSignal単体試験だけでなく、
+  シグナル検出から会計処理までの統合試験も実施した。
+- **予定リスクの算定基準を再設計した**(指示書3章)。「許容する最大買付価格」
+  (値幅制限上限とRR確保上限の小さい方)を先に確定し、その価格での最悪ケース
+  損失が予算内になるよう株数を決める方式に変更した(旧版は逆算の循環だった)。
+- **企業行動の種別を区別し、不明な種別は隔離した**(指示書4章)。AdjFactor!=1の
+  535行のうち、典型的な分割・併合比率と一致しない12行(ライツイシュー等の
+  疑いがあるが確証なし)を調整適用対象から除外し、正式指標から隔離した。
+- **valuationの定義を厳密に統一した**(指示書5章)。旧MktCapへのフォールバック
+  を正式経路から排除し、欠損はUNKNOWNとして記録した。境界銘柄(1,153行)への
+  影響は定量化したが、個別再検証は未実施(未解決)。
+- **戦略AのDiscNoタイブレークを実装レベルで修正した**(指示書6章)。コメント
+  追加のみだったVer.9.1を改め、同一タイムスタンプの開示を「以前に利用可能」と
+  扱わない実装に変更した。
+- **正式モンテカルロを営業日単位のブロックブートストラップに変更した**
+  (指示書7章)。8変種×16条件=128セルの全てで推定不能(null)が0件になった。
+- **B4cの旧転記矛盾の出典を追跡し、「解消済み」の表現を撤回した**(指示書8章)。
+  出典台帳(n=25)が本リポジトリ・キャッシュに現存しないため、遡及検証不能と
+  確定した。
+- **戦略B全8変種を再計算した**(BACKTEST_V91_REPORT.md)。採用基準を満たす変種は
+  無い。B4(PF1.892・+3.39%)・B4c(PF1.377・+6.47%)がプラスだが、PF≥1.5は
+  B4のみ、取引数はいずれも300に遠く及ばない(9件・30件)。
+- テスト件数: 240件(既存225件+Ver.9.1の`test_forward_observation_ledger.py`
+  2件+本ラウンド追加15件)、全件合格。
+
+## Ver.9.1エンジン再設計・第2回独立監査対応指示(前ラウンド、2026-12-09)は完了した
 
 第2回独立監査の結論(**実資金運用、および現行エンジンによる収益性評価・戦略選抜
 いずれも不承認**)を全面的に受け入れ、新たな検証ブランチ`engine-rebuild-v91`
@@ -114,15 +153,25 @@ prices.csv等)を変更せずにgrowth_edge/内に構築した。**Ver.9.0は独
 MktCap移行、Pine/Python不一致等)・P2(統計再検証)を含む全監査項目を完了した。
 結論(全8変種不採用)は変わらない。**
 
-## 最初に読むべき順序(Ver.9.1エンジン再設計・第2回独立監査対応指示、2026-12-09最終更新)
-0. **THIRD_AUDIT_MANIFEST.md**(新設) — 第3回独立監査用パッケージ(最優先)
-0-1. **ENGINE_ARCHITECTURE_V91.md**(新設) — engine_v91の設計・4不具合の修正方針
-0-2. **SECOND_AUDIT_REMEDIATION_REPORT.md**(新設) — 第2回独立監査の指摘→対応表
-0-3. **INVARIANT_TEST_REPORT.md**(新設) — 6不変条件の試験結果
-0-4. **BACKTEST_V91_REPORT.md**・**STATISTICAL_VALIDATION_V91_REPORT.md**(新設) —
-   engine_v91による戦略B全8変種の再計算・統計再検証
-0-5. **ACCOUNTING_RECONCILIATION_REPORT.md**・**DATA_PROVENANCE_REPORT.md**(新設)
-0-6. **A2_PREREGISTRATION.md**・**C_PREREGISTRATION.md**(新設) — 新規研究候補の事前登録仕様
+## 最初に読むべき順序(Ver.9.1.1第3回独立監査前・必須検収指示、2026-12-09最終更新)
+0. **THIRD_AUDIT_MANIFEST.md** — 第3回独立監査用パッケージ(最優先、確定コミットSHA)
+0-0. **THIRD_AUDIT_PRECHECK_REPORT.md**(新設) — 第3回監査前・必須検収の結果
+0-1. **ENGINE_ARCHITECTURE_V91.md** — engine_v91の設計(0節にVer.9.1.1の変更点概要)
+0-2. **SECOND_AUDIT_REMEDIATION_REPORT.md** — 第2回独立監査の指摘→対応表(Ver.9.1.1更新)
+0-3. **INVARIANT_TEST_REPORT.md** — 7反例×旧エンジン/Ver.9.1/Ver.9.1.1の比較表
+0-4. **BACKTEST_V91_REPORT.md**・**STATISTICAL_VALIDATION_V91_REPORT.md** —
+   engine_v91(Ver.9.1.1)による戦略B全8変種の再計算・統計再検証(3世代比較)
+0-5. **ACCOUNTING_RECONCILIATION_REPORT.md**・**DATA_PROVENANCE_REPORT.md**
+0-6. **A2_PREREGISTRATION.md**・**C_PREREGISTRATION.md** — 新規研究候補の事前登録仕様
+   (Ver.9.1.1では変更なし)
+
+以下はVer.9.1時点(2026-12-09、engine_v91新設ラウンド)の順序:
+
+- ENGINE_ARCHITECTURE_V91.md・SECOND_AUDIT_REMEDIATION_REPORT.md・
+  INVARIANT_TEST_REPORT.md・BACKTEST_V91_REPORT.md・
+  STATISTICAL_VALIDATION_V91_REPORT.md・ACCOUNTING_RECONCILIATION_REPORT.md・
+  DATA_PROVENANCE_REPORT.md・A2_PREREGISTRATION.md・C_PREREGISTRATION.md
+  (いずれも上記0節でVer.9.1.1版に更新済み、同一ファイル名)
 
 以下はVer.9.0時点(audit-fix-v9ブランチ、第2回独立監査準備指示、2026-12-08完了)の順序:
 

@@ -1,19 +1,34 @@
-"""オーケストレーター(Ver.9.1エンジン再設計指示2章対応)。
+"""オーケストレーター(Ver.9.1.1第3回独立監査前・必須検収指示1章対応)。
 
-①データ管理・時点管理(data_provider)・②シグナル生成(signal_engine)・③発注計画
-(order_planner)・④約定シミュレーション(execution_sim)・⑤ポートフォリオ会計
-(portfolio_accounting)を、1日あたり以下の6段階(旧backtest.run_backtestから継続する
-順序、第1回独立監査で確定した「当日後刻の決済資金を当日寄付きの発注に使っていた」
-バグの修正以来の設計)で束ねる。旧エンジン(backtest.py)と異なり、legacy_*引数
-(単独影響測定用の意図的なバグ再現スイッチ)は持たない(本エンジンの既定動作が
-常に修正済みの挙動である)。
+指示書1章「発注・約定処理の時系列を完全に分離」に対応し、1日あたりの処理を
+以下の順序に変更した(旧Ver.9.1は②当日ギャップ決済→③新規発注の順で、③が
+②の決済結果[枠の空き・資金]を当日中に流用できてしまっていた。指示書1章の
+反例②「前日満席ならAの当日始値がどうでも同一寄付きでBを追加しない」に対応する
+構造的修正):
 
-  ① 前営業日終了時点の資産・建玉を確定(ループ開始時点の状態)
-  ② 当日の寄付きで既存建玉のギャップ対応(公式分割調整→ギャップ決済判定)
-  ③ 寄付き時点で利用可能な資金(前営業日終値のみで評価)による新規発注
-  ④ 当日の値動きに基づく損切り・利確(②生存者+③新規建玉)
-  ⑤ 大引け時点のmark-to-market評価・DD停止判定
-  ⑥ ウィンドウ末尾の未決済建玉の時価評価(確定損益には混入しない)
+  ① 前営業日終了時点の資産・建玉を不変スナップショットとして確定(フリーズ)。
+     当日のいずれのバーもまだ読まない。
+  ② フリーズした状態のみを基準に、発注候補を順位付けし、注文(数量・指値・
+     予定リスク・資金・保有枠)を予約する(order_planner.rank_and_reserve_orders)。
+     この時点でも当日のバーは一切読まない。
+  ③ ここで初めて当日の価格情報を読み込む。既存建玉のギャップ決済(公式分割
+     調整→ギャップ判定)と、②で確定した予約注文の約定解決を、同じ当日の情報
+     から独立に処理する(どちらの結果も、もう一方の処理結果には影響しない。
+     ②で予約されなかった注文が、③で生じた空き枠に遡って入り込むことは
+     構造上発生しない)。
+  ④ 当日の値動きに基づく損切り・利確(③の生存者+新規建玉)。
+  ⑤ 大引け時点のmark-to-market評価・DD停止判定。
+  ⑥ ウィンドウ末尾の未決済建玉の時価評価(確定損益には混入しない)。
+
+旧エンジン(backtest.py)と異なり、legacy_*引数(単独影響測定用の意図的なバグ
+再現スイッチ)は持たない(本エンジンの既定動作が常に修正済みの挙動である)。
+
+指示書1章「当日の日次損失制限が、発注時刻より後に確定する当日自身のギャップ
+決済結果を使って同日の新規発注を止めていた(Ver.9.1に残存)」への対応: 新規発注の
+停止判定は、前営業日終了時点で既に確定しているhalted_for_todayのみを使う
+(当日のギャップ決済がどれだけ大きな損失になっても、それを理由に同日の新規発注を
+追加で止めることはしない。当日の損失の反映は翌営業日のhalted_for_today計算に
+現れる)。
 """
 from __future__ import annotations
 
@@ -36,6 +51,7 @@ class EngineResult:
     trades: list[Trade]
     equity_curve: list[dict]
     unsettled_trades: list[Trade] = field(default_factory=list)
+    isolated_trades: list[Trade] = field(default_factory=list)
     halts: list[dict] = field(default_factory=list)
     dd_release_policy: str = "none"
     dd_halt_trigger_count: int = 0
@@ -60,12 +76,23 @@ def run_backtest_v91(
     dd_release_policy: str = "none",
     close_open_positions_at_end: bool = True,
     audit_log: list[dict] | None = None,
+    date_sequence_override: list[str] | None = None,
+    bar_lookup_override: dict[str, dict[str, dict]] | None = None,
 ) -> EngineResult:
     exec_cfg = exec_cfg or em.ExecutionConfig()
-    bar_lookup: dict[str, dict[str, dict]] = {
+    # bar_lookup_overrideは指示書7章の日次ブロックブートストラップ専用の最適化。
+    # 候補銘柄数が多いデータセットでは、{code: {date: bar}}の構築自体が無視できない
+    # コストになるため、多数回の再実行(リサンプリング)で毎回再構築しない
+    # (計算結果そのものには影響しない、reporting.run_daily_block_bootstrap_grid参照)。
+    bar_lookup: dict[str, dict[str, dict]] = bar_lookup_override if bar_lookup_override is not None else {
         code: {b["date"]: b for b in bars} for code, bars in raw_bars_by_code.items()
     }
-    all_dates = sorted({d for bars in raw_bars_by_code.values() for d in (b["date"] for b in bars)})
+    # date_sequence_overrideは指示書7章の日次ブロックブートストラップ専用
+    # (reporting.run_daily_block_bootstrap_grid参照)。実在の営業日の並び替え・
+    # 重複抽出を許すが、各日の発注候補・バーはbar_lookup/signals_by_dateを
+    # 実際の日付文字列で引くため、どの位置に出現しても常に同じ内容を参照する。
+    all_dates = (date_sequence_override if date_sequence_override is not None
+                 else sorted({d for bars in raw_bars_by_code.values() for d in (b["date"] for b in bars)}))
 
     signals_by_date: dict[str, list[RawSignal]] = defaultdict(list)
     for sig in signals:
@@ -76,6 +103,7 @@ def run_backtest_v91(
     open_positions: list[Trade] = []
     closed_trades: list[Trade] = []
     unsettled_trades: list[Trade] = []
+    isolated_trades: list[Trade] = []
     equity_curve: list[dict] = []
     halts: list[dict] = []
     realized_this_week = 0.0
@@ -103,17 +131,51 @@ def run_backtest_v91(
         prior_date = all_dates[i - 1] if i > 0 else None
         equity_before_todays_settlement = equity
 
-        # --- ② 当日の寄付きで既存建玉のギャップ対応(公式分割調整→ギャップ決済判定) ---
+        # --- ① 前営業日終了時点の資産・建玉スナップショットを確定(フリーズ) ---
+        # ここではまだ当日のいずれのバーも読まない。open_positionsはこの時点では
+        # 前日大引け時点の状態そのもの(前日の②③④⑤処理後、本日まだ何も適用していない)。
+        frozen_open_positions = list(open_positions)
+
+        # --- ② フリーズした状態のみを基準に発注候補を順位付け・予約する ---
+        # halted_for_todayは前営業日終了時点(前回ループの⑤)で確定済みの値であり、
+        # 当日のバーには一切依存しない。
+        reserved_orders: list[op.ReservedOrder] = []
+        if not halted_for_today and prior_date is not None:
+            snapshot = op.compute_preopen_equity_snapshot(
+                equity_before_todays_settlement, frozen_open_positions, prior_date, bar_lookup)
+            ranked_signals_today = sorted(signals_by_date.get(prior_date, []), key=lambda s: s.code)
+            reserved_orders = op.rank_and_reserve_orders(
+                ranked_signals_today, frozen_open_positions, snapshot, risk_cfg, exec_cfg, prior_date,
+                bar_lookup, max_holding_sessions=max_holding_sessions, reward_multiple=reward_multiple,
+                log_fn=_log, date=date)
+        elif halted_for_today and prior_date is not None:
+            shadow_signal_count = len(signals_by_date.get(prior_date, []))
+            _log("day_entries_skipped", date=date, halted_for_today=True,
+                 shadow_signal_count=shadow_signal_count)
+
+        # --- ③ ここで初めて当日の価格情報を読む。既存建玉のギャップ決済と、②で
+        #     確定した予約注文の約定解決を、互いに独立に処理する ---
         still_open: list[Trade] = []
-        for trade in open_positions:
+        for trade in frozen_open_positions:
             bar = bar_lookup.get(trade.code, {}).get(date)
             if bar is None:
                 still_open.append(trade)
                 continue
-            split_adjusted = ex.apply_official_split_adjustment(trade, bar)
+            split_adjusted, action_type = ex.apply_official_split_adjustment(trade, bar)
             if split_adjusted:
-                _log("official_split_adjustment", date=date, code=trade.code,
+                _log("official_split_adjustment", date=date, code=trade.code, action_type=action_type,
                      adj_factor=bar.get("adj_factor"), shares_after=trade.shares)
+            if action_type == "unknown_adjustment_type_isolated":
+                # 指示書4章: 企業行動種別が不明(典型的な分割・併合比率に一致しない)な
+                # ため、調整を適用せず直近既知値で時価決済して隔離する(正式指標には
+                # 混入しない)。
+                valuation_price = last_known_close.get(trade.code, trade.entry_price)
+                pa.mark_unsettled(trade, date, valuation_price, "isolated_unknown_corporate_action_type")
+                trade.isolated_reason = action_type
+                isolated_trades.append(trade)
+                _log("isolated_unknown_corporate_action", date=date, code=trade.code,
+                     adj_factor=bar.get("adj_factor"))
+                continue
             prior_bar = bar_lookup.get(trade.code, {}).get(prior_date) if prior_date else None
             decision = ex.resolve_gap_fill(trade, bar, prior_bar)
             if decision.filled:
@@ -133,107 +195,28 @@ def run_backtest_v91(
                 still_open.append(trade)
         open_positions = still_open
 
-        # --- ②' 寄付きで日次・週次損失制限/DD停止に既に達している場合、新規発注(③)を停止 ---
-        intraday_state = rm.PortfolioState(
-            equity_jpy=equity, peak_equity_jpy=peak_equity,
-            realized_pnl_today_jpy=realized_today, realized_pnl_this_week_jpy=realized_this_week,
-            open_positions=len(open_positions),
-            open_planned_risk_jpy=sum(t.planned_risk_jpy for t in open_positions),
-        )
-        intraday_halt = rm.check_trading_halt(intraday_state, risk_cfg)
-        halted_after_gap = intraday_halt.daily_or_weekly_loss_halt or dd_cooldown_remaining > 0
-
-        day_entries_skipped = (halted_for_today or halted_after_gap) and prior_date is not None
-        if day_entries_skipped:
-            shadow_signal_count = len(signals_by_date.get(prior_date, []))
-            _log("day_entries_skipped", date=date, halted_for_today=halted_for_today,
-                 halted_after_gap=halted_after_gap, shadow_signal_count=shadow_signal_count)
-
-        # --- ③ 寄付き時点で利用可能な資金による新規発注(発注時刻より後の情報を渡さない) ---
-        if not halted_for_today and not halted_after_gap and prior_date is not None:
-            snapshot = op.compute_preopen_equity_snapshot(
-                equity_before_todays_settlement, open_positions, prior_date, bar_lookup)
-            open_notional = sum(t.entry_price * t.shares for t in open_positions)
-            open_codes = {t.code for t in open_positions}
-            total_planned_risk = sum(t.planned_risk_jpy for t in open_positions)
-
-            ranked_signals_today = sorted(signals_by_date.get(prior_date, []), key=lambda s: s.code)
-            for rank, sig in enumerate(ranked_signals_today, start=1):
-                if len(open_positions) >= risk_cfg.max_concurrent_positions:
-                    for later_rank, later_sig in enumerate(ranked_signals_today[rank - 1:], start=rank):
-                        _log("signal_rejected", date=date, code=later_sig.code, rank_in_day=later_rank,
-                             unfilled_reason="max_concurrent_positions_reached")
-                    break
-                if sig.code in open_codes:
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         unfilled_reason="duplicate_code_already_open")
-                    continue
-                bar_today = bar_lookup.get(sig.code, {}).get(date)
-                if bar_today is None:
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         unfilled_reason="no_bar_for_entry_date")
-                    continue
-                prior_bar_for_sig = bar_lookup.get(sig.code, {}).get(prior_date)
-                if prior_bar_for_sig is None:
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         unfilled_reason="no_prior_close_for_sizing")
-                    continue
-                if ex.resolve_entry_lock_check(bar_today, prior_bar_for_sig):
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         unfilled_reason="locked_up_cannot_buy")
-                    continue
-
-                planning_price = float(prior_bar_for_sig["close"])
-                plan = op.plan_order(sig, planning_price, snapshot.equity_for_sizing_jpy, risk_cfg, exec_cfg,
-                                      max_holding_sessions=max_holding_sessions, reward_multiple=reward_multiple)
-                if not plan.is_viable:
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         unfilled_reason=plan.rejected_reason)
-                    continue
-
-                actual_entry_price = em.apply_slippage(float(bar_today["open"]), exec_cfg, "buy")
-                if actual_entry_price > plan.max_buy_price_jpy:
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         max_buy_price_jpy=plan.max_buy_price_jpy, actual_open_price_jpy=actual_entry_price,
-                         unfilled_reason="actual_open_exceeds_preopen_max_buy_price")
-                    continue
-
-                if (total_planned_risk + plan.planned_risk_jpy) > \
-                        snapshot.equity_for_sizing_jpy * risk_cfg.max_total_planned_risk_pct / 100:
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank,
-                         unfilled_reason="total_planned_risk_exceeded")
-                    continue
-
-                new_notional = actual_entry_price * plan.shares
-                effective_margin_multiple = risk_cfg.margin_multiple if risk_cfg.allow_margin else 1.0
-                margin_capacity_exceeded = (
-                    (open_notional + new_notional) > snapshot.margin_buying_power_base_jpy * effective_margin_multiple
-                )
-                margin_floor_breached = (
-                    risk_cfg.allow_margin
-                    and snapshot.margin_buying_power_base_jpy < risk_cfg.margin_minimum_deposit_jpy
-                )
-                single_order_cap_exceeded = new_notional > risk_cfg.margin_max_single_order_jpy
-                if margin_capacity_exceeded or margin_floor_breached or single_order_cap_exceeded:
-                    reason = ("margin_minimum_deposit_breached" if margin_floor_breached
-                              else "margin_single_order_cap_exceeded" if single_order_cap_exceeded
-                              else "margin_capacity_exceeded")
-                    _log("signal_rejected", date=date, code=sig.code, rank_in_day=rank, unfilled_reason=reason)
-                    continue
-
-                open_notional += new_notional
-                total_planned_risk += plan.planned_risk_jpy
-                open_codes.add(sig.code)
-                new_trade = Trade(
-                    code=sig.code, signal_date=sig.date, entry_date=date,
-                    entry_price=actual_entry_price, stop_price=plan.stop_price_jpy,
-                    target_price=plan.target_price_jpy, shares=plan.shares,
-                    planned_risk_jpy=plan.planned_risk_jpy, atr_at_entry=sig.atr_at_entry,
-                )
-                open_positions.append(new_trade)
-                _log("entry_filled", date=date, code=sig.code, rank_in_day=rank, shares=plan.shares,
-                     entry_price=actual_entry_price, planning_price=planning_price,
-                     planned_risk_jpy=plan.planned_risk_jpy)
+        for ro in reserved_orders:
+            bar_today = bar_lookup.get(ro.sig.code, {}).get(date)
+            if bar_today is None:
+                _log("signal_rejected", date=date, code=ro.sig.code, rank_in_day=ro.rank_in_day,
+                     unfilled_reason="no_bar_for_entry_date")
+                continue
+            decision = ex.resolve_reserved_order_fill(ro, bar_today, exec_cfg)
+            if not decision.filled:
+                _log("signal_rejected", date=date, code=ro.sig.code, rank_in_day=ro.rank_in_day,
+                     unfilled_reason=decision.reason, max_buy_price_jpy=ro.plan.max_buy_price_jpy)
+                continue
+            new_trade = Trade(
+                code=ro.sig.code, signal_date=ro.sig.date, entry_date=date,
+                entry_price=decision.price, stop_price=ro.plan.stop_price_jpy,
+                target_price=ro.plan.target_price_jpy, shares=ro.plan.shares,
+                planned_risk_jpy=ro.plan.planned_risk_jpy, atr_at_entry=ro.sig.atr_at_entry,
+            )
+            open_positions.append(new_trade)
+            _log("entry_filled", date=date, code=ro.sig.code, rank_in_day=ro.rank_in_day,
+                 shares=ro.plan.shares, entry_price=decision.price,
+                 planning_price=ro.plan.planning_price_jpy, planned_risk_jpy=ro.plan.planned_risk_jpy,
+                 max_buy_price_jpy=ro.plan.max_buy_price_jpy)
 
         # --- ④ 当日の値動きに基づく損切り・利確 ---
         still_open = []
@@ -328,6 +311,7 @@ def run_backtest_v91(
                  unfilled_reason="window_end_not_realized_mark_to_market_only")
 
     return EngineResult(trades=closed_trades, unsettled_trades=unsettled_trades,
+                         isolated_trades=isolated_trades,
                          equity_curve=equity_curve, halts=halts, dd_release_policy=dd_release_policy,
                          dd_halt_trigger_count=dd_halt_trigger_count,
                          dd_halt_resume_count=dd_halt_resume_count, dd_halt_days=dd_halt_days,

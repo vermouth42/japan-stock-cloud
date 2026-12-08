@@ -56,12 +56,52 @@ def require_cache_only() -> None:
         )
 
 
+def _apply_strict_valuation_market_cap(
+    bars_by_code: dict[str, list[dict]],
+    market_cap_by_code_from_valuation: dict[str, dict[str, float]] | None,
+) -> None:
+    """指示書5章(Ver.9.1.1)「正式系列ではvaluationの定義を全期間で統一する。
+    valuation欠損時に旧MktCapへフォールバックしない。欠損はUNKNOWNとして記録する」
+    対応。jb.build_bars_by_code/本モジュールのbuild_raw_bars_by_codeは、いずれも
+    内部でbars/dailyのMktCap列への暗黒フォールバックを行う(ETF・ETN・新規上場
+    直後等でvaluationがNullの場合)。正式経路ではこの関数で**上書き**し、
+    valuation側に値が無い日は必ずNone(UNKNOWN)にする(bars/dailyのMktCapは
+    2026-12-28提供終了予定であり、自己株式の扱いが異なる旧定義であるため、
+    正式系列には混在させない。DECISION_LOG.md参照)。
+    """
+    if market_cap_by_code_from_valuation is None:
+        for bars in bars_by_code.values():
+            for b in bars:
+                b["market_cap_million_jpy"] = None
+        return
+    for code, bars in bars_by_code.items():
+        val_by_date = market_cap_by_code_from_valuation.get(code, {})
+        for b in bars:
+            b["market_cap_million_jpy"] = val_by_date.get(b["date"])  # None=UNKNOWN、フォールバック無し
+
+
 def build_signal_bars_by_code(
     daily_dates: list[str],
     *, market_cap_by_code_from_valuation: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, list[dict]]:
     """調整済み値系列(シグナル検出専用)。既存jb.build_bars_by_codeを再利用する
     (Adj*列を使う実装自体は第1回・第2回いずれの独立監査でも指摘を受けていない)。
+    市場価値(市場cap)はjb側の内部フォールバックを無視し、
+    _apply_strict_valuation_market_capで上書きする(指示書5章)。
+    """
+    require_cache_only()
+    bars_by_code = jb.build_bars_by_code(daily_dates, market_cap_by_code_from_valuation=None)
+    _apply_strict_valuation_market_cap(bars_by_code, market_cap_by_code_from_valuation)
+    return bars_by_code
+
+
+def build_signal_bars_by_code_legacy_mktcap_fallback(
+    daily_dates: list[str],
+    *, market_cap_by_code_from_valuation: dict[str, dict[str, float]] | None = None,
+) -> dict[str, list[dict]]:
+    """参考比較専用(指示書5章「旧定義による比較は別runに分離する」)。valuation欠損時に
+    bars/dailyのMktCap(自己株式の扱いが異なる旧定義)へフォールバックする、Ver.9.1
+    までの挙動そのもの。正式結果(BACKTEST_V91_REPORT.md等)には使わない。
     """
     require_cache_only()
     return jb.build_bars_by_code(
@@ -87,11 +127,12 @@ def build_raw_bars_by_code(
             o, h, l, c = row.get("O"), row.get("H"), row.get("L"), row.get("C")
             if o is None or h is None or l is None or c is None:
                 continue  # 売買停止・欠損日(捏造しない、スキップする)
-            market_cap = row.get("MktCap")
-            if market_cap_by_code_from_valuation is not None:
-                valuation_cap = market_cap_by_code_from_valuation.get(row["Code"], {}).get(row["Date"])
-                if valuation_cap is not None:
-                    market_cap = valuation_cap
+            # 指示書5章(Ver.9.1.1)「valuation欠損時に旧MktCapへフォールバックしない。
+            # 欠損はUNKNOWNとして記録する」対応。bars/dailyのMktCap列は一切参照しない
+            # (正式経路。旧定義との比較が必要な場合は呼び出し元でrow.get("MktCap")を
+            # 別途使うこと)。
+            market_cap = (market_cap_by_code_from_valuation.get(row["Code"], {}).get(row["Date"])
+                          if market_cap_by_code_from_valuation is not None else None)
             adj_factor = row.get("AdjFactor")
             bars_by_code[row["Code"]].append({
                 "date": row["Date"], "code": row["Code"],
