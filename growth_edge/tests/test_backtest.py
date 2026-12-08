@@ -895,5 +895,58 @@ class SignalPriorityOrderingTests(unittest.TestCase):
         self.assertEqual(rejected_codes, ["B", "C"], "Aが約定し、B・Cが満席で拒否されるはず")
 
 
+class SplitAdjustmentLookaheadTests(unittest.TestCase):
+    """第2回独立監査準備指示2章「株式分割・併合処理の追加監査」の回帰テスト。
+
+    jquants_backtest_build.build_bars_by_codeはbars_by_codeの各値(open/high/low/
+    close/volume)に、生値ではなくJ-Quants公式のAdjO/AdjH/AdjL/AdjC/AdjVo(分割調整
+    済み値)を使う。AdjFactorは「過去分の調整済みの値を遡及して修正する」仕様
+    (jpx-jquants.com、確認日2026-12-08)であるため、取引完了後に発生した将来の
+    分割が、取引完了時点までの履歴の調整済み価格を事後的に書き換えうる。
+
+    指示書「分割前の履歴に将来のAdjFactorを追加しても、当該過去時点の発注意思・
+    実現損益が変化しないことを回帰テストで確認する」への対応: 取引(シグナル・
+    エントリー・決済)が全て完了するウィンドウ内の全バーを、単一の比率Rで一様に
+    再スケールする(=ウィンドウ終了後に発生した分割をAdjFactorが遡及適用した状態を
+    模す)。この場合、各バーの「相対的な位置関係」(stop/targetとの距離の比率)は
+    保たれるため、発注意思(エントリーする・しない、どの理由で決済するか)と
+    実現損益(円)は不変であるはず。
+
+    一方、建玉数量(shares)は、価格が1/R倍になれば同じ円リスク予算に対して
+    必要な株数がR倍になるため、**数量自体は不変ではない**(AdjVolumeも同じ比率で
+    逆方向に調整されるため、調整済み空間での「ロット単位」丸めが、実際の
+    未調整株数のロット単位丸めと厳密に一致しない場合があるという既知の限界が
+    ある。本テストはこの限界を隠さず、数量については比較しない)。
+    """
+
+    def _run_single_trade(self, scale: float):
+        cfg = make_risk_cfg(max_concurrent_positions=1)
+        exec_cfg = em.ExecutionConfig(commission_rate=0.0, slippage_bps=0.0, margin_annual_rate=0.0)
+        bars = [
+            bar("2024-01-01", "T", 1000 * scale, 1010 * scale, 990 * scale, 1000 * scale),
+            bar("2024-01-02", "T", 1000 * scale, 1010 * scale, 990 * scale, 1000 * scale),  # エントリー
+            bar("2024-01-03", "T", 1005 * scale, 1300 * scale, 1000 * scale, 1300 * scale),  # 目標達成
+        ]
+        sig = FakeSignal(date="2024-01-01", code="T", entry_price=1000 * scale, stop_price=950 * scale)
+        return bt.run_backtest([sig], {"T": bars}, risk_cfg=cfg, exec_cfg=exec_cfg)
+
+    def test_future_split_rescaling_does_not_change_exit_reason_or_pnl(self):
+        baseline = self._run_single_trade(scale=1.0)
+        # scale=0.5は「ウィンドウ終了後に1:2の株式分割が発生し、AdjFactorが遡及して
+        # ウィンドウ全体を半分にした」状態を模す。
+        rescaled = self._run_single_trade(scale=0.5)
+
+        self.assertEqual(len(baseline.trades), 1)
+        self.assertEqual(len(rescaled.trades), 1)
+        self.assertEqual(baseline.trades[0].exit_reason, rescaled.trades[0].exit_reason)
+        self.assertAlmostEqual(baseline.trades[0].pnl_jpy, rescaled.trades[0].pnl_jpy, places=4)
+        self.assertAlmostEqual(baseline.trades[0].planned_risk_jpy, rescaled.trades[0].planned_risk_jpy,
+                                places=4)
+        # 数量(shares)は比率の逆数で変化するのが正しい(上記docstring参照、不変とは
+        # 主張しない)。
+        self.assertAlmostEqual(rescaled.trades[0].shares, baseline.trades[0].shares / 0.5,
+                                delta=baseline.trades[0].shares * 0.02)
+
+
 if __name__ == "__main__":
     unittest.main()
