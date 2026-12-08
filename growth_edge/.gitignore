@@ -10,6 +10,13 @@ audit_data/
 # Ver.9.0: 監査台帳(b3_orders.csv等、1取引単位の明細)。同じ理由でローカル専用。
 v9_audit_data/
 
+# Ver.9.1: engine_v91の監査台帳(個別取引明細・モンテカルロ生データ等)。同じ理由でローカル専用。
+v91_audit_data/
+
+# 前向き観測台帳(forward_observation_ledger.py)の実データ。追記専用の生ログであり、
+# 本人環境固有の受信時刻等を含むためローカル専用とする(公開はREPORT.mdの集計のみ)。
+*observation_ledger*.jsonl
+
 # APIキー・認証情報(EDINET_API_KEY, JQUANTS_API_KEY等)はここに置く。GitHubには公開しない。
 .env
 .env.local

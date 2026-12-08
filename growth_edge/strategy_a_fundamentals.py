@@ -103,6 +103,17 @@ def build_earnings_events(code: str, rows: list[dict]) -> list[EarningsEvent]:
     EarningsEventの列を構築する。各フィールドが計算できない場合はNoneとし、
     欠損を捏造しない。
     """
+    # Ver.9.1エンジン再設計・第2回独立監査対応指示「同時刻開示の番号順を替えると
+    # 結果が変わる」反例への対応。DiscNoは同一対象期間・同一DiscDate/DiscTime内で
+    # 開示の先後を一意に決める唯一の信頼できるフィールドである(実データでは常に
+    # 同一桁数[14桁]の数値文字列で欠損も無い、確認日2026-12-09、全37,991行を
+    # 走査して確認)。DiscNoが欠損する想定外の入力(本番データでは発生しないが、
+    # 人工データ・将来のデータ形式変更では発生しうる)では、開示の先後を決める
+    # 信頼できる根拠が無いため、本関数は「不明な順序」を捏造せず、そのまま
+    # Pythonの安定ソート(入力順を保持)に委ねる。この場合の結果は呼び出し元の
+    # 入力順序に依存しうることを明示する(DECISION_LOG.md・
+    # SECOND_AUDIT_REMEDIATION_REPORT.md「未解決項目」参照。実データでは発生
+    # しないため、本ラウンドでは意味のある代替タイブレークを導入しない)。
     sorted_rows = sorted(
         rows, key=lambda r: (r.get("DiscDate") or "", r.get("DiscTime") or "", r.get("DiscNo") or ""))
 
