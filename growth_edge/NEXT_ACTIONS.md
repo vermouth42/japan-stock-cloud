@@ -1,8 +1,17 @@
-# NEXT_ACTIONS.md — 本人の登録・判断が必要な項目(2026-12-08、Ver.9.0開発続行指示更新)
+# NEXT_ACTIONS.md — 本人の登録・判断が必要な項目(2026-12-08、第2回独立監査準備指示更新)
 
-## Ver.9.0開発続行指示: 残存する監査修正(本ラウンド、完了)
+## 第2回独立監査準備指示(本ラウンド、完了)
 
-37. **本ラウンドは完了した。** valuation一括取得(488取引日)・日次ユニバース
+38. **本ラウンドは完了した。** SBI証券の信用余力計算の訂正(1章)・株式分割・
+    併合処理の追加監査(2章)・戦略Aの財務期間比較の修正(3章)・データ取得・
+    完全性の確認(4章)・統計的再検証(5章)・SECOND_AUDIT_MANIFEST.md作成(6章)
+    を完了した。詳細はSECOND_AUDIT_MANIFEST.md・DECISION_LOG.md D79〜D82参照。
+
+## Ver.9.0開発続行指示: 残存する監査修正(完了)
+
+37. **本ラウンドは完了した。** valuation一括取得(487取引日。488は日次ユニバース/
+    masterの件数であり、valuationの値と混同していた誤記を訂正した。
+    DATA_COMPLETENESS_RECONCILIATION.md参照)・日次ユニバース
     取得(488件)の両方が完了し、全8変種の最終再検証(`audit_v9_dd_and_bug_
     decomposition.py`・`audit_v9_statistical_validation.py`、株式分割調整・
     valuation MktCap・日次ユニバースを全て反映)を実施した。**valuation MktCap
