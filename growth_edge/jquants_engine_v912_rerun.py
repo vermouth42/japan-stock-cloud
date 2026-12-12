@@ -281,7 +281,7 @@ def _run_one_variant(name: str, params: dict, *, signal_bars_by_code, raw_bars_b
             target_capital_jpy=risk_cfg.initial_capital_jpy * 10,
             window_start_date=window_start_date, window_end_date=window_end_date, block_size=1),
     }
-    if name == "B4c":
+    if name.startswith("B4c"):
         # 第3回独立監査第7節「B4cは同一台帳からgross profit/gross loss/net/上位
         # 除外/最終NAVを生成する。旧241,046円は出典未確認・検証不能のまま」対応。
         wins = [p for p in pnls if p > 0]
