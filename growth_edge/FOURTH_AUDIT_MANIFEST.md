@@ -15,8 +15,9 @@ GROWTH EDGE Ver.9.1.2「GROWTH EDGE Ver.9.1.2 開発続行指示」(第3回独�
 - `execution_model.py`は本ラウンドでも不変(旧backtest.pyとの再現性を保つ
   ため、既存関数は一切変更せず、新規関数`round_price_down_conservative`の
   追加のみ)
-- 本ラウンドの最終コミットSHA: `<PENDING_FINAL_COMMIT_SHA>`(本行は最終コミット
-  作成後に実SHAへ置き換える。`git log --oneline -1`で都度確認すること)
+- 本ラウンドの最終コミットSHA: `4dfaf5f`(本報告書群を含む直前コミット。
+  本行の追記自体がさらに1コミットを要するため、実際にpushされる最終SHAは
+  `git log --oneline -1`で都度確認すること)
 - 今回の完了条件は「独立監査が要求した通常エンジンの経済的・時系列的・会計的な
   検収条件を満たすこと」であり、テスト件数や黒字戦略の数ではない(指示書8章)
 
