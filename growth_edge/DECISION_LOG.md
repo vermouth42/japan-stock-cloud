@@ -1,5 +1,120 @@
 # DECISION_LOG.md — 判断・根拠の記録
 
+## 2026-12-12(Ver.9.1.2「開発続行指示」、検証ブランチengine-rebuild-v912)
+
+### D101. UL/LL到達フラグ単独での約定不能判定を廃止(P0-01)
+第3回独立監査が、J-Quants公式仕様(確認日2026-12-12、
+https://jpx-jquants.com/ja/spec/eq-bars-daily)「UL/LLフラグは終値に基づく
+判定ではなく、当日の約定値段(高値/安値)が当日の制限値幅上限/下限に到達して
+いれば1になる」ことを確認した上で、旧版がフラグのみで「その方向の約定が
+終日不能」と断定していたことを指摘した(反例: O100/H150/L99/C100・UL=1で
+寄付100の買いを棄却)。`execution_sim.is_unfillable_sell/is_locked_up`から
+フラグ単独の棄却分岐を削除し、終日一本値(O=H=L=C、`execution_model.
+is_locked_at_limit/is_suspected_limit_lock`、旧backtest.pyと共有する既存
+関数)パターンのみで約定不能と判定する方式に変更した。`execution_model.py`
+自体は変更していない(旧backtest.pyとの再現性を保つため)。
+
+### D102. 分割日のexit_price clampを前日終値基準から当日自身のhigh/low基準へ変更(P0-02)
+第3回独立監査が、`resolve_same_bar_exit`の前日終値(別スケール)基準の値幅
+制限下限によるclampが、分割日に当日高値を超える架空売却(反例:
+1000円建て→翌日2分割、699.30円で200株売却・純益39,514.90円)を生むことを
+実証した。`em.resolve_same_bar_exit`は元々`prior_close`を省略可能(既定
+None)な設計だったため、`execution_sim.resolve_intraday_exit`からこの引数の
+受け渡しを削除するだけで、別スケールの前日終値を一切参照しない安全な動作に
+変わる(`execution_model.py`自体は無変更)。発注日当日に分割が起きた場合も、
+`resolve_reserved_order_fill`でmax_buy_price_jpy・stop・target・sharesを
+その場でadj_factor変換してから約定判定するよう修正した(反例「予約後の
+分割も同じ」)。
+
+### D103. 企業行動種別の分類をJ-Quants公式ExRT値に基づく判定へ変更、端株はfloor+残存端数で保存(P0-03)
+Ver.9.1.1はネットワーク遮断環境のためExRTフィールドの公式定義を確認できず、
+典型的な分割・併合比率との一致のみで種別不明を判定していた。本ラウンドで
+J-Quants公式ドキュメントを確認し(確認日2026-12-12)、ExRT=1(株式分割、
+株式無償割当を含む)・2(株式併合)・3(ライツイシュー)が公式に定義されて
+いることを確認した。`classify_corporate_action`はExRTの公式値を直接使用し
+(1/2かつ比率整合のみ「クリーンな分割・併合」、3は常に種別不明として隔離)、
+端株は`round`で消さずfloor+残存端数(`Trade.fractional_entitlement_
+remainder`)として保存するよう変更した。また、OHLC欠損日(売買停止等)も
+`adj_factor`/`ex_rights_type`を保持するよう`data_provider.build_raw_bars_
+by_code`を修正し(旧版は欠損行を丸ごと破棄していたため、停止中の企業行動が
+再開時に消失していた)、同一企業行動の二重適用をaction_id(`Trade.applied_
+corporate_action_ids`)で防止した。
+
+### D104. 隔離建玉を「保有枠・予約リスクを占有したまま最終既知値で評価を凍結する」設計に変更(P0-04)
+第3回独立監査が、旧版の隔離処理(即時`mark_unsettled`→`open_positions`から
+除去)が、建玉を経済的に消去しているのと同じ結果(合格例: 999,721.2614円→
+1,000,000円、保有枠1→0)を生むことを実証した。隔離建玉を新設の
+`isolated_open_positions`リストで管理し、frozen_open_positionsへ合算して
+保有枠・予約リスク・資金拘束を引き続き占有させ、隔離時点の最終既知値
+(`Trade.isolated_frozen_valuation_price`)で評価を凍結し続け、window末尾
+でのみ`mark_unsettled`で確定するよう変更した。`EngineResult.contains_
+isolated_positions`フラグを追加し、隔離が発生したrunを明示できるようにした
+(正式run資格の自動停止ロジックまでは実装していない。本人が結果を見て
+判断する運用)。
+
+### D105. 許容する最大買付価格を列挙的に探索し、費用込みworst-case RRを許容誤差なしで満たす設計に変更(P0-05)
+Ver.9.1.1の閉じた式(費用を無視してRR閾値から逆算)は、株数確定後の実際の
+費用込みRRがmin_risk_reward未満(反例: entry100/stop90で上限103.23・
+RR=1.945674895)になりうった。`plan_order`を、費用抜きの閾値P0から始め、
+株数確定→target側専用費用(stop側の決済手数料を流用しない)でのcost-
+inclusive RR再計算→不足なら価格を0.1%刻みで切り下げて再試行、という列挙
+探索に変更した(価格を下げるとstop側損失/株が減って株数が増え、RRが単調に
+改善することを利用、指示書が明示的に許容した解法)。また、金利予約日数
+(`_estimate_holding_calendar_days`の7/5固定近似)が年末年始等の長期休場を
+過小評価していた反例(2024-12-30→2025-01-09で実測10暦日)に対応し、
+`engine.compute_max_inter_session_gap_days`で実データセットの実測最大
+営業日間ギャップから保守的に算出する方式(`estimate_worst_case_calendar_
+days_for_sessions`)に変更した。`compute_preopen_equity_snapshot`にも
+`mark_to_market_equity`と同じentry_commission減算を追加し、サイジング資産と
+会計MTMの費用不一致(反例: 999,860円 vs 999,721.2614円)を解消した。
+JPXの正式な呼値(最小刻み)テーブルは本ラウンドでも入手できず(jpx.co.jp
+403、代替ソースも不能)、1円単位切り下げの保守的近似(`execution_model.
+round_price_down_conservative`、新規関数、既存関数は無変更)で代用した。
+
+### D106. シグナル時点までの生のadj_factor列のみで指標窓を再構成(P0-06)
+将来の分割がキャッシュへ反映される度にJ-Quants公開済みAdj*列の丸めが
+再計算され、過去のシグナル日のATR・ストップが丸め誤差程度で変動する問題
+(反例`future_adjusted_rounding`: raw stop98.0→98.005928854)に対応した。
+当初の設計(公開済みAdj*/raw比の除算で将来分を代数的に相殺)は、Adj*自体が
+既に1回丸め済みの公開値であるため、除算では相殺できない残存ノイズが残る
+ことを自己検証で発見した。最終版(`data_provider.rebase_indicator_window_
+as_of`)はAdj*/raw比を一切使わず、各バー自身の生のadj_factor(その日1回だけ
+記録される、特定の企業行動の比率そのもの)だけを直接積み重ねて「as_of_date
+基準の累積調整係数」をゼロから計算する方式に変更し、反例のdriftを完全に
+解消した(factor1.0/0.25でstop=98.0・ATR=2.0に完全一致)。パターン検出
+(スイング高安・コンソリデーション)自体は性能上の理由から従来通りグローバル
+調整済み系列を使う残存の近似として明示する。
+
+### D107. 正式モンテカルロを16セル全てnullへ変更、旧実装は証跡として保全(P0-07)
+第3回独立監査が、`run_daily_block_bootstrap_grid`(実在の営業日をランダムに
+復元抽出・連結する方式)が、ブロック境界で実在しない日付遷移を生み、価格
+レベル直結の人工的ギャップ・企業行動の二重適用・暦日逆行を発生させることを
+実証した。最小修正指示書4章「現行MCの正式使用をまず停止する」対応として、
+`run_daily_block_bootstrap_grid`を16セルの枠を維持したまま全てnull+
+`invalid_chronology_and_price_path_model`を返す関数に変更し、旧実装は
+`_run_daily_block_bootstrap_grid_invalid_reference_only`へ改名して証跡
+保全専用とした(`tests/test_reporting_v91.py`の該当2試験も、旧oracleを
+期待する試験として`InvalidReferenceOnlyBootstrapTests`へ移設した)。正式な
+再設計は本ラウンドの範囲外とし、通常の連続時系列エンジンの承認を優先する
+(指示書の明示的な方針)。
+
+### D108. 入力実体・実効設定のhashと変種別完全台帳を保存する新rerunスクリプトを新設(P0-08)
+旧`jquants_engine_v91_rerun.py`は進捗ログのhash+件数のみで入力の同一性を
+代用し、個別trades/equity_curve/予約/audit_logを保存していなかった
+(「完全台帳保存済み」という従来の報告は実装と不一致、と第3回独立監査が
+指摘)。新設した`jquants_engine_v912_rerun.py`は、実際に読んだ
+`/equities/bars/daily`キャッシュファイル全件の個別SHA256・結合hash
+(`_build_input_entity_manifest`)、実効RiskConfig/ExecutionConfig/変種
+params/依存package版のhash(`_build_effective_config_manifest`)、
+変種×資金区分(現物/信用)ごとの完全台帳(trades/unsettled/isolated/
+equity_curve/halts/audit_log、`v91_audit_data_v912/ledgers/`、非公開)を
+保存する。計算結果のcanonical hash(`result_content_sha256`、実行日時等を
+除く)と実行envelope全体のhash(`run_envelope_sha256`)を区別し、
+`--formal`指定時はgit dirtyをhard failする。B4cは同一台帳から
+gross_profit/gross_loss/net_pnl/final_mark_to_market_equity_jpyを導出する
+処理を追加したが、旧「241,046円」の出典未確認・遡及検証不能という結論
+(D100)は変更しない。
+
 ## 2026-12-09(Ver.9.1.1第3回独立監査前・必須検収指示、検証ブランチengine-rebuild-v91継続)
 
 ### D94. engine.pyの発注・約定処理を完全に時系列分離(指示書1章)
