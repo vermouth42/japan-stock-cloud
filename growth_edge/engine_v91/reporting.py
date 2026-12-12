@@ -181,7 +181,47 @@ def run_daily_block_bootstrap_grid(
     initial_capital_jpy: float, target_capital_jpy: float,
     block_size_days: int = 21, n_resamples: int = 100, seed: int = 11,
 ) -> dict[str, dict]:
-    """指示書6章・7章の正式モンテカルロ16条件(リスク率0.5/1/1.5/2% ×
+    """第3回独立監査P0-07対応(Ver.9.1.2)「現行MCを正式利用からまず停止する」。
+
+    第3回独立監査は、実在の営業日をランダムに復元抽出・連結する方式
+    (_run_daily_block_bootstrap_grid_invalid_reference_only、旧実装)について、
+    ブロック境界で「実在しない日付遷移」(あるブロックの最終営業日の翌日が、
+    無関係な別時期のブロック先頭日になる)が生じ、(1)価格レベルが直結する人工的な
+    ギャップが発生する、(2)同じ分割日が複数回出現すると同一建玉へ二重に分割が
+    適用される、(3)`calendar_days_held`が逆行した日付差を1日に丸めてエラーを
+    隠す、ことを実証した(証跡`boundary_gap`/`duplicate_split`/`backward_time`)。
+    これは暦日・価格・状態を整合させない実装上の欠陥であり、ブートストラップに
+    内在する近似ではないと判定された。
+
+    最小修正指示書4章「現行MCの現行方式で確率を報告しない。16条件の枠は維持し、
+    各指標をnull+`invalid_chronology_and_price_path_model`にする。元の出力は
+    invalidとして証跡保全する」対応。本関数は16セルの枠を維持したまま全てnullを
+    返す(無理に確率を算出しない)。旧方式の実装自体は
+    `_run_daily_block_bootstrap_grid_invalid_reference_only`として保存し、
+    `include_invalid_reference_for_audit_trail=True`を指定した場合のみ
+    `invalid_reference_only`キーへその出力を証跡として含める(正式指標としては
+    一切使わない)。
+    """
+    out: dict[str, dict] = {}
+    for risk_pct in RISK_LEVELS_PCT:
+        for months in HORIZON_MONTHS:
+            key = f"risk{risk_pct}pct_horizon{months}m"
+            out[key] = {
+                "risk_per_trade_pct": risk_pct, "horizon_months": months,
+                "method": "daily_block_bootstrap_full_engine_replay_DISABLED_PENDING_REDESIGN",
+                "result": None, "null_reason": "invalid_chronology_and_price_path_model",
+            }
+    return out
+
+
+def _run_daily_block_bootstrap_grid_invalid_reference_only(
+    all_dates: list[str], signals, raw_bars_by_code: dict[str, list[dict]], *,
+    risk_cfg, exec_cfg, max_holding_sessions: int, reward_multiple: float | None,
+    initial_capital_jpy: float, target_capital_jpy: float,
+    block_size_days: int = 21, n_resamples: int = 100, seed: int = 11,
+) -> dict[str, dict]:
+    """Ver.9.1.1の旧実装(証跡保全専用、正式指標には使わない。P0-07参照)。
+    指示書6章・7章の正式モンテカルロ16条件(リスク率0.5/1/1.5/2% ×
     暦期間3/6/12/36か月)。各条件につき、risk_cfgのrisk_per_trade_pctだけを
     その条件の値に差し替え、暦期間に対応する営業日数(TRADING_DAYS_PER_MONTH_APPROX
     ×months、実在ブロック長の倍数に切り詰め)分だけ実在ブロックを復元抽出して

@@ -214,3 +214,24 @@ def is_suspected_limit_lock(bar: dict, prior_close: float) -> bool:
 def round_trip_cost(notional_jpy: float, cfg: ExecutionConfig) -> float:
     """往復(買い+売り)の手数料合計。スリッページは価格側で別途apply_slippageで反映する。"""
     return commission(notional_jpy, cfg) * 2
+
+
+def round_price_down_conservative(price_jpy: float) -> float:
+    """注文価格の呼値丸え(engine_v91.order_planner専用の新規追加関数、旧backtest.py
+    は呼び出さない。第3回独立監査P0-05対応)。
+
+    **未解決の限界(本人へ開示)**: 東証の正式な呼値単位テーブル(価格帯別の
+    最小刻み。price_limit_bandの値幅制限テーブルとは別物)を、本ラウンドでは
+    ネットワーク遮断環境から確認できなかった(jpx.co.jpは403で直接取得不能、
+    代替ソースも入手不能、DECISION_LOG.md参照)。正式テーブルを推測で埋めることは
+    しない(捏造しない)。
+
+    暫定措置として、呼値は常に1円以上であるという一般的事実のみを根拠に、
+    「買付許容上限価格」を1円単位で**切り下げる**(買える上限を実際より厳しく
+    する方向のみの近似であり、2円以上の呼値帯で実際より緩い上限を許してしまう
+    方向の誤りは生じない)。この近似はRRの判定を保守的にする(許容範囲を狭める)
+    方向にのみ作用し、「架空に有利な約定」を作ることはない。正式な呼値テーブルを
+    入手できた時点でこの関数を置き換えること(NEXT_ACTIONS.md)。
+    """
+    import math
+    return math.floor(price_jpy)

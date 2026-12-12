@@ -114,10 +114,22 @@ def build_raw_bars_by_code(
 ) -> dict[str, list[dict]]:
     """生値系列(約定シミュレーション・ポジション会計専用)。
 
-    各バーに `adj_factor`(その日の公式分割調整係数、通常1.0)・
-    `limit_up_flag`/`limit_down_flag`(J-Quants公式のUL/LLフラグを文字列"1"かどうかで
-    判定したbool)を含める。これらは価格の跳躍やテーブル照合による推測
-    (execution_model.detect_price_reset_ratio等)より優先して使う一次情報である。
+    各バーに `adj_factor`(その日の公式分割調整係数、通常1.0)・`ex_rights_type`
+    (ExRT、公式仕様で1=株式分割[株式無償割当を含む]・2=株式併合・3=ライツイシュー
+    と確認済み、確認日2026-12-12、https://jpx-jquants.com/ja/spec/eq-bars-daily)・
+    `reached_upper_limit_flag`/`reached_lower_limit_flag`(J-Quants公式のUL/LL。
+    同spec「終値に基づく判定ではなく、当日の約定値段[高値/安値]が当日の制限値幅
+    上限/下限に到達していれば1」。終日売買不能だったことは意味しない、第3回
+    独立監査P0-01対応でフィールド名を「到達」の意味へ改名)を含める。
+
+    第3回独立監査P0-03対応(Ver.9.1.2)「OHLC欠損でも企業行動を保存・適用する」:
+    旧版はO/H/L/Cのいずれかが欠損する行(売買停止・無出来)を丸ごとスキップして
+    いたため、売買停止中に発生した企業行動(AdjFactor!=1の行)がbars_by_codeに
+    一切出現せず、再開時に当該企業行動が消失していた(第3回独立監査の反例)。
+    本版はOHLC欠損行も`ohlc_missing=True`として保持し、O/H/L/Cはそれぞれ
+    Noneのまま、adj_factor・ex_rights_type等の企業行動情報は欠損させない
+    (engine_v91.engine側はohlc_missing==Trueの日を「価格として使えない日」として
+    扱うが、その日のadj_factorは依然適用する、engine.py参照)。
     """
     require_cache_only()
     bars_by_code: dict[str, list[dict]] = defaultdict(list)
@@ -125,8 +137,7 @@ def build_raw_bars_by_code(
         data = jq._get("/equities/bars/daily", {"date": d}, use_cache=True)
         for row in data.get("data", []):
             o, h, l, c = row.get("O"), row.get("H"), row.get("L"), row.get("C")
-            if o is None or h is None or l is None or c is None:
-                continue  # 売買停止・欠損日(捏造しない、スキップする)
+            ohlc_missing = o is None or h is None or l is None or c is None
             # 指示書5章(Ver.9.1.1)「valuation欠損時に旧MktCapへフォールバックしない。
             # 欠損はUNKNOWNとして記録する」対応。bars/dailyのMktCap列は一切参照しない
             # (正式経路。旧定義との比較が必要な場合は呼び出し元でrow.get("MktCap")を
@@ -134,13 +145,19 @@ def build_raw_bars_by_code(
             market_cap = (market_cap_by_code_from_valuation.get(row["Code"], {}).get(row["Date"])
                           if market_cap_by_code_from_valuation is not None else None)
             adj_factor = row.get("AdjFactor")
+            ex_rights_type = row.get("ExRT")
             bars_by_code[row["Code"]].append({
                 "date": row["Date"], "code": row["Code"],
-                "open": float(o), "high": float(h), "low": float(l), "close": float(c),
-                "volume": float(row.get("Vo") or 0),
+                "open": float(o) if o is not None else None,
+                "high": float(h) if h is not None else None,
+                "low": float(l) if l is not None else None,
+                "close": float(c) if c is not None else None,
+                "ohlc_missing": ohlc_missing,
+                "volume": float(row.get("Vo") or 0) if not ohlc_missing else None,
                 "adj_factor": float(adj_factor) if adj_factor is not None else 1.0,
-                "limit_up_flag": str(row.get("UL")) == "1",
-                "limit_down_flag": str(row.get("LL")) == "1",
+                "ex_rights_type": str(ex_rights_type) if ex_rights_type is not None else None,
+                "reached_upper_limit_flag": str(row.get("UL")) == "1",
+                "reached_lower_limit_flag": str(row.get("LL")) == "1",
                 "market_cap_million_jpy": market_cap,
             })
     for code in bars_by_code:
@@ -164,3 +181,58 @@ def raw_adjusted_ratio(raw_bar: dict | None, adjusted_bar: dict | None) -> float
     if adj_close == 0:
         return None
     return float(raw_bar["close"]) / adj_close
+
+
+def rebase_indicator_window_as_of(
+    raw_bars_sorted: list[dict], as_of_date: str, *, lookback_bars: int = 200,
+) -> list[dict] | None:
+    """第3回独立監査P0-06対応(Ver.9.1.2)「生値＋シグナル時点までの企業行動から
+    指標履歴を再構成する」。
+
+    問題: build_signal_bars_by_code()が返す調整済み系列(AdjO/AdjH/AdjL/AdjC)は、
+    J-Quants公式仕様上「キャッシュ取得時点(=最新日)までの全企業行動」を累積した
+    比率で遡及的に再計算され、かつ丸め済みで公開される。そのため、シグナル発行日
+    より**後**に発生した将来の分割がキャッシュへ反映されると、同じシグナル日の
+    ATR・ストップが(丸め誤差程度とはいえ)変化しうる(反例
+    `future_adjusted_rounding`: raw stop98→98.005928854)。
+
+    初版(Ver.9.1.2設計時)はAdj*/raw比の除算(`cum_to_end[i]/cum_to_end[s]`)で
+    将来分を代数的に相殺する方式を採った。これは「iとsの間に実在の企業行動が
+    ある」ケースでは正しく機能するが、Adj*自体が既に1回丸め済みの公開値である
+    ため、丸めそのものに起因する残存ノイズ(除算では相殺できない)が残ることを
+    回帰反例(future_adjusted_rounding)の再現時に確認した。
+
+    本版は、Adj*/raw比を一切使わず、各バー自身が持つ生のadj_factor(その日1回
+    だけ記録される、特定の企業行動の比率そのもの。将来の別の企業行動によって
+    再計算されない、J-Quants公式仕様上の一次情報)だけを直接積み重ねて
+    「as_of_date基準の累積調整係数」をゼロから計算する。これにより、
+    as_of_dateより後に何が起きても(将来の分割が追加されても、APIの公開丸め値が
+    再計算されても)、as_of_date以前のadj_factor列が変わらない限りこの窓の値は
+    一切変化しない(キャッシュのAdj*列への依存を完全に除去)。
+
+    ATR等の指標再計算専用。パターン検出(スイング高安・コンソリデーション)自体は
+    性能上の理由から従来通りグローバル調整済み系列で行う残存の近似
+    (DECISION_LOG.md参照)。`as_of_date`当日の生値バーが無い、またはOHLC欠損の
+    場合はNoneを返す(測定不能、捏造しない)。
+    """
+    window_raw = [b for b in raw_bars_sorted if not b.get("ohlc_missing") and b["date"] <= as_of_date]
+    window_raw = window_raw[-lookback_bars:]
+    if not window_raw or window_raw[-1]["date"] != as_of_date:
+        return None
+    n = len(window_raw)
+    cum = [1.0] * n
+    running = 1.0
+    for k in range(n - 1, -1, -1):
+        cum[k] = running
+        running *= float(window_raw[k].get("adj_factor", 1.0) or 1.0)
+    out: list[dict] = []
+    for k, b in enumerate(window_raw):
+        f = cum[k]
+        out.append({
+            "date": b["date"], "code": b["code"],
+            "open": float(b["open"]) * f, "high": float(b["high"]) * f,
+            "low": float(b["low"]) * f, "close": float(b["close"]) * f,
+            "volume": b.get("volume"),
+            "market_cap_million_jpy": b.get("market_cap_million_jpy"),
+        })
+    return out

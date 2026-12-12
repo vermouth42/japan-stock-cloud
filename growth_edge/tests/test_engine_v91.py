@@ -56,12 +56,19 @@ def make_risk_cfg(**overrides):
     return rm.RiskConfig(**base)
 
 
-def make_raw_bar(date, open_, high, low, close, *, adj_factor=1.0,
-                  limit_up=False, limit_down=False, volume=10_000, market_cap=None):
+def make_raw_bar(date, open_, high, low, close, *, adj_factor=1.0, ex_rights_type=None,
+                  limit_up=False, limit_down=False, volume=10_000, market_cap=None,
+                  ohlc_missing=False):
+    # ex_rights_type未指定時、adj_factor!=1.0なら"1"(株式分割、既定のクリーンな
+    # 分割として扱う)とみなす。第3回独立監査P0-03対応でclassify_corporate_action
+    # がExRTの公式値(1/2/3)を要求するようになったため、既存テストの大半が意図する
+    # 「クリーンな分割」を再現するための既定値(Ver.9.1.2)。
+    if ex_rights_type is None and adj_factor != 1.0:
+        ex_rights_type = "1"
     return {"date": date, "open": open_, "high": high, "low": low, "close": close,
-            "volume": volume, "adj_factor": adj_factor,
-            "limit_up_flag": limit_up, "limit_down_flag": limit_down,
-            "market_cap_million_jpy": market_cap}
+            "volume": volume, "adj_factor": adj_factor, "ex_rights_type": ex_rights_type,
+            "reached_upper_limit_flag": limit_up, "reached_lower_limit_flag": limit_down,
+            "market_cap_million_jpy": market_cap, "ohlc_missing": ohlc_missing}
 
 
 class PreOpenLookaheadInvariantTests(unittest.TestCase):

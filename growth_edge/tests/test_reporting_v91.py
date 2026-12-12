@@ -1,8 +1,16 @@
-"""engine_v91.reporting(Ver.9.1.1第3回独立監査前・必須検収指示7章対応)の試験。
+"""engine_v91.reporting(Ver.9.1.1第3回独立監査前・必須検収指示7章、
+第3回独立監査後の最小修正指示書4章対応)の試験。
 
-正式モンテカルロ16条件(run_daily_block_bootstrap_grid)が、営業日単位のブロック
-抽出からengine_v91.engine.run_backtest_v91を丸ごと再実行する(候補・発注・約定・
-不成立・建玉・DD停止の全ダイナミクスを再現する)ことを確認する。
+第3回独立監査P0-07「現行MCの時系列破壊」の指摘を受け、正式な
+run_daily_block_bootstrap_grid()は16条件の枠を維持したまま常にnull+
+invalid_chronology_and_price_path_modelを返す(DailyBlockBootstrapGridTests、
+Ver.9.1.2で変更。旧oracleは「営業日ブロックを復元抽出してengine_v91.engine.
+run_backtest_v91を丸ごと再実行し、十分なデータがあれば16セル全て非null」
+だったが、ブロック境界の人工的な日付遷移が偽の価格ギャップ・企業行動の二重適用・
+暦日逆行を生むと監査が実証したため、この旧oracle自体を正式仮説として採用しない
+よう変更した。旧実装はInvalidReferenceOnlyBootstrapTestsで
+_run_daily_block_bootstrap_grid_invalid_reference_only()として証跡保全のみ
+引き続き検証する)。
 """
 import sys
 import unittest
@@ -61,10 +69,37 @@ class DailyBlockBootstrapGridTests(unittest.TestCase):
         ]
         return dates, signals, raw_bars
 
+    def test_always_returns_16_null_cells_with_invalid_chronology_reason_regardless_of_data(self):
+        """第3回独立監査P0-07対応(Ver.9.1.2、変更理由は本ファイル冒頭docstring)。
+        旧oracle(データが十分なら16セル非null)を置き換え、データの十分性に
+        かかわらず常に16セル全てnull+invalid_chronology_and_price_path_modelと
+        する新oracleへ変更した。
+        """
+        dates, signals, raw_bars = self._toy_dataset()
+        for test_dates in (dates[:5], dates):
+            out = rp.run_daily_block_bootstrap_grid(
+                test_dates, signals, raw_bars, risk_cfg=make_risk_cfg(), exec_cfg=em.ExecutionConfig(),
+                max_holding_sessions=5, reward_multiple=None,
+                initial_capital_jpy=1_000_000, target_capital_jpy=10_000_000,
+                block_size_days=21, n_resamples=5)
+            self.assertEqual(len(out), 16)
+            for cell in out.values():
+                self.assertIsNone(cell["result"])
+                self.assertEqual(cell["null_reason"], "invalid_chronology_and_price_path_model")
+
+
+class InvalidReferenceOnlyBootstrapTests(unittest.TestCase):
+    """Ver.9.1.1の旧実装(_run_daily_block_bootstrap_grid_invalid_reference_only)。
+    証跡保全専用であり、ここでの合格は正式なMC承認を意味しない(P0-07、本ファイル
+    冒頭docstring参照)。旧DailyBlockBootstrapGridTestsの2試験をそのまま移設した。
+    """
+    def _toy_dataset(self):
+        return DailyBlockBootstrapGridTests._toy_dataset(self)
+
     def test_returns_null_reason_when_too_few_trading_days_for_block_size(self):
         dates, signals, raw_bars = self._toy_dataset()
         short_dates = dates[:5]
-        out = rp.run_daily_block_bootstrap_grid(
+        out = rp._run_daily_block_bootstrap_grid_invalid_reference_only(
             short_dates, signals, raw_bars, risk_cfg=make_risk_cfg(), exec_cfg=em.ExecutionConfig(),
             max_holding_sessions=5, reward_multiple=None,
             initial_capital_jpy=1_000_000, target_capital_jpy=10_000_000,
@@ -76,7 +111,7 @@ class DailyBlockBootstrapGridTests(unittest.TestCase):
 
     def test_produces_16_non_null_cells_with_full_engine_dynamics_for_sufficient_data(self):
         dates, signals, raw_bars = self._toy_dataset()
-        out = rp.run_daily_block_bootstrap_grid(
+        out = rp._run_daily_block_bootstrap_grid_invalid_reference_only(
             dates, signals, raw_bars, risk_cfg=make_risk_cfg(), exec_cfg=em.ExecutionConfig(),
             max_holding_sessions=5, reward_multiple=None,
             initial_capital_jpy=1_000_000, target_capital_jpy=10_000_000,
@@ -87,16 +122,6 @@ class DailyBlockBootstrapGridTests(unittest.TestCase):
             self.assertEqual(cell["method"], "daily_block_bootstrap_full_engine_replay")
             self.assertIn("prob_reach_target_pct", cell["result"])
             self.assertGreaterEqual(cell["result"]["mean_trade_count_per_sim"], 0)
-
-    def test_deterministic_given_same_seed(self):
-        dates, signals, raw_bars = self._toy_dataset()
-        kwargs = dict(risk_cfg=make_risk_cfg(), exec_cfg=em.ExecutionConfig(),
-                      max_holding_sessions=5, reward_multiple=None,
-                      initial_capital_jpy=1_000_000, target_capital_jpy=10_000_000,
-                      block_size_days=21, n_resamples=6, seed=42)
-        out1 = rp.run_daily_block_bootstrap_grid(dates, signals, raw_bars, **kwargs)
-        out2 = rp.run_daily_block_bootstrap_grid(dates, signals, raw_bars, **kwargs)
-        self.assertEqual(out1, out2)
 
 
 if __name__ == "__main__":

@@ -39,6 +39,14 @@ class Trade:
     fees_jpy: float = 0.0
     atr_at_entry: float | None = None
     isolated_reason: str | None = None  # 企業行動種別不明等で正式指標から隔離した理由(指示書4章)
+    isolated_frozen_valuation_price: float | None = None  # 隔離時点で凍結した最終既知価格
+    # (第3回独立監査P0-04対応。隔離は建玉を消す処理ではなく、経済的保有を継続する。
+    # 以後の新規価格は解決できないため、隔離時点の最終既知値で凍結してNAV・保有枠・
+    # 予約リスクへ引き続き反映する。最小修正指示書1章「隔離は建玉を消す処理にしない」)
+    fractional_entitlement_remainder: float = 0.0  # 端株の未解決持分(最小修正指示書1章)
+    # 二重適用防止(同章)。list(setではない): dataclasses.asdict()経由のJSON直列化
+    # (監査台帳保存・third_audit_probes.py等の反例スクリプト互換)のため。
+    applied_corporate_action_ids: list[str] = field(default_factory=list)
 
 
 def calendar_days_held(entry_date: str, exit_date: str) -> int:
@@ -79,15 +87,30 @@ def mark_unsettled(trade: Trade, as_of_date: str, valuation_price: float, exit_r
 
 def mark_to_market_equity(realized_equity_jpy: float, open_positions: list[Trade],
                            raw_bar_lookup_by_code: dict[str, dict[str, dict]], date: str,
-                           last_known_close: dict[str, float], exec_cfg: em.ExecutionConfig) -> tuple[float, float]:
-    """大引け時点の時価評価equityと未実現損益合計を返す(欠損日は直近有効価格を維持)。"""
+                           last_known_close: dict[str, float], exec_cfg: em.ExecutionConfig,
+                           isolated_open_positions: list[Trade] | None = None) -> tuple[float, float]:
+    """大引け時点の時価評価equityと未実現損益合計を返す(欠損日は直近有効価格を維持)。
+
+    第3回独立監査P0-04対応: isolated_open_positions(隔離中だが経済的保有を継続
+    している建玉)は、隔離時点で凍結したisolated_frozen_valuation_priceで
+    評価を続ける(以後の新規価格は解決できないため、建玉を消して評価ゼロに
+    戻すことはしない)。
+    """
     mtm_equity = realized_equity_jpy
     unrealized_total = 0.0
     for t in open_positions:
         bar_now = raw_bar_lookup_by_code.get(t.code, {}).get(date)
-        if bar_now is not None:
+        if bar_now is not None and not bar_now.get("ohlc_missing"):
             last_known_close[t.code] = float(bar_now["close"])
         valuation_price = last_known_close.get(t.code)
+        if valuation_price is None:
+            continue
+        unrealized_price_pnl = (valuation_price - t.entry_price) * t.shares
+        entry_commission = em.commission(t.entry_price * t.shares, exec_cfg)
+        unrealized_total += unrealized_price_pnl - entry_commission
+        mtm_equity += unrealized_price_pnl - entry_commission
+    for t in (isolated_open_positions or []):
+        valuation_price = t.isolated_frozen_valuation_price
         if valuation_price is None:
             continue
         unrealized_price_pnl = (valuation_price - t.entry_price) * t.shares
