@@ -1,5 +1,15 @@
 # STATISTICAL_VALIDATION_V91_REPORT.md — engine_v91統計再検証(Ver.9.1.1、第3回監査前)
 
+**Ver.9.1.2追記(2026-12-12)**: 第3回独立監査P0-07「現行MCの時系列破壊」の
+指摘により、正式モンテカルロ(`run_daily_block_bootstrap_grid`)は本ラウンド
+から16セル全てnull+`invalid_chronology_and_price_path_model`を返す(以下の
+「128セルnull無し」という記述はVer.9.1.1時点の、現在は正式に無効と判定された
+旧実装による結果であり、現在の正式な結果ではない)。旧実装は`_run_daily_
+block_bootstrap_grid_invalid_reference_only`として証跡保全のみ継続する。
+最新の値は`v91_audit_data_v912/statistical_validation_v912.json`
+(非公開)および`FOURTH_AUDIT_MANIFEST.md`を参照。以下はVer.9.1.1時点の
+記録として保存する。
+
 生成元: `jquants_engine_v91_rerun.py` → `v91_audit_data/statistical_validation_v91.json`
 (ローカル専用、`.gitignore`で除外。本報告書に転記した集計値のみ公開)。
 git_sha: 本ラウンドの最終コミット(THIRD_AUDIT_MANIFEST.mdに確定SHAを記録)。

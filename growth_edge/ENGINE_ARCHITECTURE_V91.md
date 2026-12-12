@@ -1,10 +1,51 @@
-# ENGINE_ARCHITECTURE_V91.md — Ver.9.1.1研究用エンジンの設計(第3回独立監査前・必須検収対応)
+# ENGINE_ARCHITECTURE_V91.md — Ver.9.1.2研究用エンジンの設計(第3回独立監査後の最小修正対応)
 
-対象: `growth_edge/engine_v91/`(ブランチ`engine-rebuild-v91`、基準コミット
-`12168973`)。旧エンジン(`backtest.py`・`jquants_backtest_build.py`等)は監査証跡・
-比較用にそのまま保存し、変更しない(指示書1章)。
+対象: `growth_edge/engine_v91/`(ブランチ`engine-rebuild-v912`、基準コミット
+`48b1096`)。旧エンジン(`backtest.py`・`jquants_backtest_build.py`・
+`execution_model.py`等)は監査証跡・比較用にそのまま保存し、変更しない
+(最小修正指示書0章)。`execution_model.py`は新規関数`round_price_down_
+conservative`の追加のみで既存関数は無変更。
 
-## 0. Ver.9.1.1(本ラウンド)での変更点概要
+## -1. Ver.9.1.2(本ラウンド)での変更点概要
+
+第3回独立監査が実証した新規・残存P0指摘(P0-01〜08、P0-09戦略Aは別検収
+工程として対象外)に対応した。詳細な反例・修正箇所・試験はFOURTH_AUDIT_
+MANIFEST.md第1節の対応表を正本とする。要約:
+
+1. **UL/LL到達フラグ単独での約定不能判定を廃止**(P0-01): `execution_sim.
+   is_unfillable_sell/is_locked_up`が、終日一本値(O=H=L=C)パターンのみで
+   約定不能と判定する(J-Quants公式仕様でUL/LLが「到達」フラグであり終日
+   売買不能を意味しないことを確認)。
+2. **分割日のexit_price clampを当日自身のhigh/low基準に変更**(P0-02):
+   `resolve_intraday_exit`が`em.resolve_same_bar_exit`へ`prior_close`を
+   渡さなくなり、別スケールの前日終値による架空clampが発生しない。発注日
+   当日の分割も`resolve_reserved_order_fill`でその場で変換する。
+3. **企業行動種別をJ-Quants公式ExRT値で分類、端株はfloor+残存端数で保存**
+   (P0-03): `classify_corporate_action`がExRT(1/2/3)を直接使用。OHLC欠損日も
+   企業行動情報(`adj_factor`/`ex_rights_type`)を`data_provider.build_raw_
+   bars_by_code`で保持する。同一企業行動の二重適用をaction_idで防止。
+4. **隔離建玉は保有枠・予約リスクを占有したまま評価を凍結する**(P0-04):
+   `engine.py`に`isolated_open_positions`を新設し、即時削除ではなく
+   window末尾でのみ確定する(`Trade.isolated_frozen_valuation_price`)。
+   `EngineResult.contains_isolated_positions`で明示する。
+5. **許容する最大買付価格を列挙的に探索、金利予約日数を実測最大ギャップから
+   算出**(P0-05): `order_planner.plan_order`が費用込みworst-case RRを
+   許容誤差なしで満たす価格を探索し、`engine.compute_max_inter_session_gap_
+   days`が実データセットから保守的な金利日数を算出する。
+6. **シグナル時点までの生のadj_factor列のみで指標窓を再構成**(P0-06):
+   `data_provider.rebase_indicator_window_as_of`がJ-Quants公開済みAdj*列を
+   一切使わず、将来の分割・API再計算が過去のstop/ATRに影響しないことを
+   保証する。
+7. **正式モンテカルロを16セル全てnullへ変更**(P0-07): `reporting.run_
+   daily_block_bootstrap_grid`が常にnull+`invalid_chronology_and_price_
+   path_model`を返す。旧実装は`_run_daily_block_bootstrap_grid_invalid_
+   reference_only`として証跡保全のみ継続する。
+8. **入力実体・実効設定のhashと変種別完全台帳を保存**(P0-08): 新設の
+   `jquants_engine_v912_rerun.py`が、個別キャッシュファイルのSHA256・
+   実効config hash・変種×資金区分ごとの完全台帳を`v91_audit_data_v912/`
+   (非公開)へ保存する。
+
+## 0. Ver.9.1.1(前ラウンド)での変更点概要
 
 第3回独立監査前・必須検収指示(基準コミット`92a7464`)は、Ver.9.1の実装を
 「開発成果として受理」した上で、GitHub上のソースコードを確認した結果、第2回

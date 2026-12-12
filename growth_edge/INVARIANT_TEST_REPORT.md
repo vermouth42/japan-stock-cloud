@@ -1,5 +1,12 @@
 # INVARIANT_TEST_REPORT.md — engine_v91不変条件試験(Ver.9.1.1第3回独立監査前・必須検収指示5章)
 
+**Ver.9.1.2追記(2026-12-12)**: 第3回独立監査は、本報告書の③④⑤の説明・試験
+条件が元の反例を代替していると指摘した。Ver.9.1.2では`tests/test_engine_v912.py`
+(新規14件)を追加し、監査添付の反例スクリプト(third_audit_probes.py・
+third_audit_extra.py、改変せず使用)で個別に再現・確認した。詳細は
+FOURTH_AUDIT_MANIFEST.md第1節・第2節参照。以下はVer.9.1.1時点の記録として
+保存する。
+
 対象: `growth_edge/tests/test_engine_v91.py`(16件)・`tests/test_reporting_v91.py`
 (4件)・`tests/test_strategy_a_fundamentals.py`のDiscNo関連2件。指示書5章「テスト
 件数ではなく、監査上の不変条件を満たすことを完成基準とする」に対応し、件数

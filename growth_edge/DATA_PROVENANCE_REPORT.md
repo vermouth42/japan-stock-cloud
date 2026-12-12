@@ -1,5 +1,14 @@
 # DATA_PROVENANCE_REPORT.md — 入力・設定・コードのハッシュ(Ver.9.1.1、第3回監査前)
 
+**Ver.9.1.2追記(2026-12-12)**: 第3回独立監査P0-08「入力hashは進捗ログだけで、
+価格本文を変えても同じ」の指摘により、本報告書の方式(進捗ログhash+件数)は
+不十分と判定された。Ver.9.1.2からは`jquants_engine_v912_rerun.py`が
+`/equities/bars/daily`の実際に読んだキャッシュファイル全件の個別SHA256・
+結合hash(`input_entity_manifest.combined_content_sha256`)を記録し、価格値を
+1つ変更すれば必ず結合hashが変化することを保証する。最新の値は
+`FOURTH_AUDIT_MANIFEST.md`第5節を正本とする。以下はVer.9.1.1時点の記録として
+保存する。
+
 ## 1. コード
 
 - ブランチ: `engine-rebuild-v91`

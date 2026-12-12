@@ -1,5 +1,11 @@
 # THIRD_AUDIT_PRECHECK_REPORT.md — 第3回独立監査前・必須検収結果
 
+**Ver.9.1.2追記(2026-12-12)**: 本報告書が検収済みとした`engine-rebuild-v91`
+(コミット`48b1096`)について、実際に第3回独立監査を実施した結果、新規・
+残存のP0-01〜09指摘があり、研究用収益評価エンジンとしての承認は保留された
+(`GROWTH_EDGE_V911_Third_Independent_Audit.md`)。Ver.9.1.2の対応は
+FOURTH_AUDIT_MANIFEST.mdを正本とする。以下はVer.9.1.1時点の記録として保存する。
+
 対象: GROWTH EDGE Ver.9.1.1「第3回独立監査前・必須検収指示」(基準コミット
 `92a746492ffcba5baa1a47fb48bcfeaca2ad0345`)。指示書9章「全必須回帰試験を実行し、
 検収結果をまとめる」への回答。

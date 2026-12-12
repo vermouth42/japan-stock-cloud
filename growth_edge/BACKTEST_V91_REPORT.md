@@ -1,5 +1,13 @@
 # BACKTEST_V91_REPORT.md — engine_v91(Ver.9.1.1)による戦略B全8変種の再計算
 
+**Ver.9.1.2追記(2026-12-12)**: 本報告書はVer.9.1.1時点の記録であり、第3回
+独立監査がP0-01〜08として指摘した新規・残存の実行時不具合(UL/LL誤用・
+分割時の架空価格・隔離建玉の消失・費用込みRR不足等)を修正する前の値である。
+Ver.9.1.2による最新の8変種(現物・信用別)再計算結果は
+`v91_audit_data_v912/backtest_v912_results.json`(非公開、`.gitignore`で
+除外)および`FOURTH_AUDIT_MANIFEST.md`第7節を正本とする。以下はVer.9.1.1
+時点の記録として保存する(値を書き換えない)。
+
 生成元: `jquants_engine_v91_rerun.py` → `v91_audit_data/backtest_v91_results.json`
 (ローカル専用、`.gitignore`で除外。本報告書に転記した集計値のみ公開する)。
 git_sha: 本ラウンドの最終コミット(THIRD_AUDIT_MANIFEST.mdに確定SHAを記録)。
