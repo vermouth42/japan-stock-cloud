@@ -89,34 +89,67 @@ backtest_v912_results.json`、非公開・`.gitignore`済み)に記録:
   計算結果のみのhash)と`run_envelope_sha256`(全体)を区別。clean SHAでの
   2回実行で`result_content_sha256`が一致することを別途確認する(本書6節)。
 
-実際の値(今回の`--formal`実行結果)は以下に転記する:
+実際の値(`--formal`実行結果、確定コミット`f95b994`上で2回連続実行して
+一致を確認したもの):
 
 ```
-run_mode: <PENDING>
-git_sha: <PENDING>
-input_entity_manifest.file_count: <PENDING>
-input_entity_manifest.combined_content_sha256: <PENDING>
-result_content_sha256: <PENDING>
-run_envelope_sha256: <PENDING>
+run_mode: formal_clean_sha
+git_sha: f95b994bf94d318696502151b1f20c17602bcd7b
+input_entity_manifest.file_count: 487
+input_entity_manifest.combined_content_sha256: f3bc76792beb206736fe6882dcd232ae4497923ccc757a508a1d839ee4f59b43
+result_content_sha256: 0e63206d93a454ade771ceb600b67a8c475da67d093432f5c0b8562e593cf8e9
+run_envelope_sha256(1回目): 067ad56596d5509afd233e7b995a2c513eab844f06fd766ce1c05aa25bc52a37
+run_envelope_sha256(2回目): b9fb95a8135aaf1d5388d3c867dc0b509be1f61104b8c0e214566d25547cbed5
 ```
 
 ## 6. clean SHA再実行による計算hash一致の確認
 
-`<PENDING>`(同一コミット上で`jquants_engine_v912_rerun.py --formal`を2回
-実行し、`result_content_sha256`が一致することを確認した結果をここへ記録する)。
+同一コミット(`f95b994`、clean)上で`jquants_engine_v912_rerun.py --formal`を
+2回連続実行した。`run_envelope_sha256`は実行日時が異なるため両者で異なるが、
+`result_content_sha256`(実行日時・OSパス等を除いた計算結果のみのhash)は
+**両回とも`0e63206d93a454ade771ceb600b67a8c475da67d093432f5c0b8562e593cf8e9`
+で完全一致**した。同一入力・同一コードでの再実行による計算結果の再現性を確認
+した。
 
 ## 7. 現物・信用別8変種の再計算結果
 
+対象: daily dates 487日(2024-09-13〜2026-09-14)、common stock候補4,742
+コード(正式基準、`dd_release_policy="none"`、valuation厳密定義)。
 `v91_audit_data_v912/backtest_v912_results.json`の`cash_variants`/
-`margin_variants`参照。全変種・両資金区分で、PF≥1.5かつ実現RR≥2かつ
-最大DD≤10%かつ取引数≥300を同時に満たすものは無い(採用基準は変更していない)。
-個別の値は`<PENDING>`(本書は実行完了後に実数値を転記する)。
+`margin_variants`より:
+
+| 変種 | 現物n/PF/RR/DD%/ret% | 信用n/PF/RR/DD%/ret% |
+|---|---|---|
+| B1(20日高値ブレイク) | 18 / 0.254 / 0.508 / 11.40 / -10.13 | 18 / 0.271 / 0.542 / 10.33 / -9.08 |
+| B2(60日高値ブレイク) | 18 / 0.333 / 0.667 / 10.31 / -9.05 | 20 / 0.299 / 0.699 / 10.40 / -10.40 |
+| B3(52週高値ブレイク・基準) | 14 / 0.156 / 0.572 / 10.54 / -8.92 | 12 / 0.145 / 0.724 / 11.31 / -8.10 |
+| B4(VCP・52週) | 6 / 1.616 / 3.232 / 2.16 / +1.38 | 6 / 1.597 / 3.194 / 2.18 / +1.34 |
+| B4c(VCP+20日高値) | 24 / 1.283 / 1.796 / 6.28 / +4.27 | 25 / 1.274 / 1.911 / 6.33 / +4.14 |
+| B6(120日高値ブレイク) | 28 / 0.389 / 0.821 / 11.02 / -11.02 | 29 / 0.385 / 0.855 / 11.06 / -11.06 |
+| B7(年初来高値ブレイク) | 26 / 0.409 / 0.920 / 10.04 / -10.04 | 27 / 0.402 / 0.956 / 10.20 / -10.20 |
+| B8(カップウィズハンドル・52週) | 0 / null / null / 0.00 / 0.00 | 0 / null / null / 0.00 / 0.00 |
+
+全変種・両資金区分で、PF≥1.5かつ実現RR≥2かつ最大DD≤10%かつ取引数≥300を
+同時に満たすものは無い(採用基準は変更していない)。B4は点推定でPF・RR・DDの
+3条件を満たすが取引数が6件(現物)/6件(信用)と極小であり、Ver.9.1.1時点
+(n=9)よりもさらに少ない(本ラウンドのP0-05修正[費用込みRRの許容誤差撤廃]に
+より、一部注文が`worst_case_cost_inclusive_rr_below_minimum_after_search`で
+不成立となったため)。B4cはRR≥2(信用のみ1.911、現物1.796)に近いがPF<1.5。
+いずれも標本数不足のため正式な優位性の証明には使えない(第3回独立監査第7節)。
+isolated_trade_count・unsettled_trade_countは全変種・両資金区分で0件
+(実データ上で企業行動種別不明な変更日に遭遇した開放建玉は無かった)。
+dd_halt_trigger_countは1(B1/B2/B3/B6/B7、両資金区分)、0(B4/B4c/B8)。
 
 ## 8. B4cの台帳整合
 
-本ラウンドの新台帳(`v91_audit_data_v912/ledgers/B4c_*.json`)から
-gross_profit/gross_loss/net_pnl/final_mark_to_market_equity_jpyを導出した
-(`jquants_engine_v912_rerun.py::_run_one_variant`の`b4c_ledger_derived_summary`)。
+本ラウンドの新台帳(`v91_audit_data_v912/ledgers/B4c_*.json`)から導出
+(`jquants_engine_v912_rerun.py::_run_one_variant`の`b4c_ledger_derived_summary`):
+
+| 資金区分 | gross_profit | gross_loss | net_pnl | final MTM equity | n |
+|---|---:|---:|---:|---:|---:|
+| 現物 | 193,394.797円 | 150,721.478円 | 42,673.320円 | 1,042,673.320円 | 24 |
+| 信用 | 192,603.135円 | 151,160.638円 | 41,442.497円 | 1,041,442.497円 | 25 |
+
 旧第2回監査が引用した「241,046円」(n=25、PF1.172)は、対応する生の個別取引
 ログが本リポジトリ・キャッシュ履歴のいずれにも現存しないため、
 **出典未確認・遡及検証不能(現時点)**のままとする。新台帳の内部整合は
